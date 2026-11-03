@@ -37,8 +37,9 @@ function [totalDistanceBetweenWaypoints, meanSubpathDistances, subPathDistances,
     prevTotalLength = [];
     summedSubPathDistance = 0;
     for pointIndex = 1:numberOfPathslengthToEvaluate %length(transitionIndices)-1 
-        startPoint = fullpath(transitionIndices(pointIndex),:);
-        %endPoint = fullpath(transitionIndices(pointIndex+1),:);
+        % Normalise by the previous selected waypoint to nominal target distance,
+        % as in incrementalWaypointProblem (also used by RandomSearch and K-means).
+        startPoint = newPointsMatrix(pointIndex,:);
         endPoint = initialPointsMatrix(pointIndex+1,:);
         subpath = fullpath(transitionIndices(pointIndex):transitionIndices(pointIndex+1),:);
         totalPathLength = 0;

@@ -30,8 +30,9 @@ function [resultingWaypoints, fullSearchTime] = runIncWPKmeans(vesselName, resul
     indexesParetoFront = 1;
     decsions = initialPointsMatrix(1, :);
     prevObjectivesMap = containers.Map();
-    prevObjectivesMap('1') = 0;
-    prevObjectivesMap('2') = 0;
+    % One initial candidate, with no completed segments yet.
+    prevObjectivesMap('1') = zeros(1,0);
+    prevObjectivesMap('2') = zeros(1,0);
 
     for wptIndex = 2:parameter.vesselInformation.numWaypoints + 1
         timestampBeforeSearch = tic;
