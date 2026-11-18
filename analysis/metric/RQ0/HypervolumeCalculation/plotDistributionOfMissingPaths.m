@@ -4,7 +4,7 @@ function plotDistributionOfMissingPaths(vesselName,onServer)
 
     resultsPathInfo = what("ExperimentsResults");
     resultsPath = char(resultsPathInfo.path);
-    baseResultsPath = append(resultsPath,"/", vesselName, "/AnalysedResults/");
+    baseResultsPath = analysisVesselFolder(resultsPath, vesselName);
  
     display("Currently looking at missing distribution")
     vesselResultsPathBase = append(resultsPath, "/", vesselName,"/");

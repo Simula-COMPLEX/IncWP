@@ -6,11 +6,11 @@ function calculateTimeUsageForEachApproach(vesselName, resultsPath, analysisPath
     %   analysisPath: root folder where analysed outputs are saved.
     %
     % Output:
-    %   Saves timing results under analysisPath/<vessel>/AnalysedResults/results/timing/.
+    %   Saves timing results under analysisPath/<vessel>/results/timing/.
     resultsPath = char(resultsPath);
     analysisPath = char(analysisPath);
 
-    baseResultsPath = append(analysisPath,"/", vesselName, "/AnalysedResults/");
+    baseResultsPath = analysisVesselFolder(analysisPath, vesselName);
     if ~isfolder(baseResultsPath)
         mkdir(baseResultsPath);
     end

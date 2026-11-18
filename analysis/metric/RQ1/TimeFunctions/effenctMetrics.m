@@ -3,7 +3,7 @@ function effenctMetrics(vesselName)
     vesselName = "remus100"
     resultsPathInfo = what("ExperimentsResults");
     resultsPath = char(resultsPathInfo.path);
-    baseResultsPath = append(resultsPath,"/", vesselName, "/AnalysedResults/");
+    baseResultsPath = analysisVesselFolder(resultsPath, vesselName);
 
     shipInformation = loadShipSearchParameters(vesselName);
     numberOfWaypoints = shipInformation.numWaypoints;

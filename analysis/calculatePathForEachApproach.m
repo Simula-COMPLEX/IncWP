@@ -12,7 +12,7 @@ function calculatePathForEachApproach(vesselName, resultsPath, analysisPath, use
         end
     end
 
-    baseResultsPath = append(analysisPath,"/", vesselName, "/AnalysedResults/");
+    baseResultsPath = analysisVesselFolder(analysisPath, vesselName);
     if ~isfolder(baseResultsPath)
         mkdir(baseResultsPath);
     end

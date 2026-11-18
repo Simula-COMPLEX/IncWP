@@ -4,7 +4,7 @@ function report = addTimeLimitedFullWP(vesselName, resultsPath, analysisPath, po
     if nargin < 5, usedSave = true; end
     if nargin < 4, policy = "slowestIncremental"; end
     policy = string(validatestring(policy,{'perApproach','slowestIncremental','averageIncremental'}));
-    base = fullfile(analysisPath,vesselName,'AnalysedResults');
+    base = analysisVesselFolder(analysisPath, vesselName);
     if usedSave && analysisResultStatus(base,'timeLimited')
         saved = loadAnalysisResults(base,'timeLimited','Variables','timeLimitReport');
         report = saved.timeLimitReport;

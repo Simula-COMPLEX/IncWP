@@ -8,14 +8,14 @@ function population = getPopulation(vesselInformation, vesselResultsPathBase, po
         archived = fullfile(folder,"WptIdx-resultsWpt-"+string(waypoint)+"-population.mat");
         if isfile(archived)
             saved = load(archived,'finalPopulation');
-            population = saved.finalPopulation;
+            population = rescaleFullWPProximity(saved.finalPopulation,waypoint,wptIndex);
             return;
         end
         archived = fullfile(folder,"WptIdx-resultsWpt-"+string(waypoint)+".mat");
         if isfile(archived)
             saved = load(archived,'finalPopulation');
             if isfield(saved,'finalPopulation')
-                population = saved.finalPopulation;
+                population = rescaleFullWPProximity(saved.finalPopulation,waypoint,wptIndex);
                 return;
             end
         end
@@ -43,7 +43,8 @@ function population = getPopulation(vesselInformation, vesselResultsPathBase, po
                 columns = (j-1)*vesselInformation.pointDimension+(1:vesselInformation.pointDimension);
                 proximity = proximity + sqrt(sum((decisions(:,columns)-nominal(j,:)).^2,2));
             end
-            scores = [-data.subPathDistanceMatrix(prefix,:)', proximity/prefix];
+            % Match incremental scaling, including historical character keys in HV.
+            scores = [-data.subPathDistanceMatrix(prefix,:)', proximity/(wptIndex-1)];
             flags = analysisMissingFlags(data.pathMissingFlagsMatrix,size(decisions,1),vesselInformation.numWaypoints);
             missing = any(flags(:,1:prefix),2);
             scores(missing,1) = -999999999;
@@ -54,11 +55,20 @@ function population = getPopulation(vesselInformation, vesselResultsPathBase, po
                 [missing,~] = getIndexesOfMissingPaths(saved.objectivesWithoutPrevList);
                 scores(missing,1) = -999999999;
             end
-            scores(:,2) = scores(:,2)/(waypoint-1);
+            % Preserve the historical divisor arithmetic on the supplied key.
+            scores(:,2) = scores(:,2)/(wptIndex-1);
         end
         decs = [decs; decisions];
         objs = [objs; scores];
         cons = [cons; saved.Population.cons];
     end
     population = SOLUTION(decs,objs,cons);
+end
+
+function population = rescaleFullWPProximity(savedPopulation,waypoint,wptIndex)
+% Prepared FullWP files store mean proximity. Recover the sum before applying
+% the same divisor as incremental loading; leave saved files and instability unchanged.
+    scores = savedPopulation.objs;
+    scores(:,2) = scores(:,2)*(waypoint-1)/(wptIndex-1);
+    population = SOLUTION(savedPopulation.decs,scores,savedPopulation.cons);
 end

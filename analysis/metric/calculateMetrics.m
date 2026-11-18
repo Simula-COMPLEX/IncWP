@@ -6,10 +6,10 @@ function calculateMetrics(vesselName, resultsPath, analysisPath, usedSave)
     %   analysisPath: root folder where analysed outputs are saved.
     %
     % Output:
-    %   Saves finalResults.mat under analysisPath/<vessel>/AnalysedResults/.
+    %   Saves finalResults.mat under analysisPath/<vessel>/.
     resultsPath = char(resultsPath);
     analysisPath = char(analysisPath);
-    baseResultsPath = append(analysisPath,"/", vesselName, "/AnalysedResults/");
+    baseResultsPath = analysisVesselFolder(analysisPath, vesselName);
     if ~isfolder(baseResultsPath)
         mkdir(baseResultsPath);
     end
@@ -44,6 +44,7 @@ function calculateMetrics(vesselName, resultsPath, analysisPath, usedSave)
     metricsComplete = false;
     save(filelocation,'metrics','metricsWithoutFullpath','strangeExperiments','inputStamp','metricsComplete');
     metrics = calculateUniqueClusters(metrics, approachDataMap);
+    metrics = calculateCrowdingDistance(metrics, experimentInfoMap, approachSortedInfoMap);
     metricsComplete = true;
     save(filelocation,'metrics','metricsWithoutFullpath','strangeExperiments','inputStamp','metricsComplete');
 end
@@ -97,11 +98,15 @@ function [metrics, strangeExperiments] = calculateHV(metrics, experimentInfoMap,
                 run = runs(string(numbers(k)));
                 if contains(approach,"_TimeCutoff")
                     objectives = run('objectives,');
+                    % Candidate maps use numeric waypoint indices (mean proximity).
+                    % Match the historical incremental HV scale used below.
+                    objectives(:,2) = objectives(:,2)*(str2double(waypoint)-1)/(char(waypoint)-1);
                     decisions = run('decisions');
                     constraints = run('constraints');
                 else
+                    % Preserve the historical character waypoint key for HV loading.
                     population = getPopulation(vesselInformation,vesselResultsPathBase, ...
-                        [],[],approach,numbers(k),str2double(waypoint));
+                        [],[],approach,numbers(k),char(waypoint));
                     objectives = population.objs;
                     decisions = population.decs;
                     constraints = population.cons;
@@ -129,6 +134,10 @@ function [metrics, strangeExperiments] = calculateHV(metrics, experimentInfoMap,
             end
             values = waypointMetrics(approach);
             values('HV') = hv; values('experimentNumbers') = scoredNumbers;
+            % Record the coordinates used above without changing the HV calculation.
+            values('HVReferencePoint') = [-ranges(3), ranges(5)];
+            values('HVObjectiveOffset') = [-ranges(3), 0];
+            values('HVOriginalReferencePoint') = [0, ranges(5)];
             waypointMetrics(approach) = values;
         end
         metrics(waypoint) = waypointMetrics;

@@ -18,7 +18,7 @@ function displayCalculatedMetricsRelevant(vesselName, resultsPath, allowOutdated
     else
         resultsPath = char(resultsPath);
     end
-    baseResultsPath = append(resultsPath,"/", vesselName, "/AnalysedResults/");
+    baseResultsPath = analysisVesselFolder(resultsPath, vesselName);
     vesselResultsPathBase = append(resultsPath, "/", vesselName,"/");
 
     
@@ -117,14 +117,14 @@ function displayCalculatedMetricsRelevant(vesselName, resultsPath, allowOutdated
          '\texttt{FullWP100-TimeCutoff}', ...
          '\RandomSearch', ...
          '\KneeSel', ...
-         '\IncWP_Unst', ...
-         '\IncWP_Prox', ...
-         '\IncWP_Rnd', ...
+         '\MaxInstabilitySel', ...
+         '\MinDiffWP', ...
+         '\RandomSel', ...
          '\texttt{IncWP-K2Means}', ...
          '\texttt{IncWP-K3Means}', ...
          '\texttt{IncWP-K5Means}'});
 
-    orderOfPlots = ["FullWP10", "FullWP50", "FullWP100", "FullWP10_TimeCutoff", "FullWP50_TimeCutoff", "FullWP100_TimeCutoff", "RandomSearch", "IncWP_KP", "IncWP_Unst", "IncWP_Prox", "IncWP_Rnd", "IncWP_K2Means", "IncWP_K3Means", "IncWP_K5Means"];
+    orderOfPlots = ["FullWP10", "FullWP10_TimeCutoff", "FullWP50", "FullWP50_TimeCutoff", "FullWP100", "FullWP100_TimeCutoff", "RandomSearch", "IncWP_KP", "IncWP_Unst", "IncWP_Prox", "IncWP_Rnd", "IncWP_K2Means", "IncWP_K3Means", "IncWP_K5Means"];
     orderOfPlots = orderOfPlots(ismember(orderOfPlots,string(experimentInfoMap.keys())));
     keys = {'FullWP10', ...
          'FullWP50', ...
@@ -171,7 +171,9 @@ function displayCalculatedMetricsRelevant(vesselName, resultsPath, allowOutdated
     
     % displayUniqueClusters(baseResultsPath, approachDataMap, metrics, colorMap, "clusterSize", nameLatexMap, orderOfPlots)
     % 
+    displayHVReferencePoints(baseResultsPath, vesselName, waypointRangesMap, metrics);
     displayHVcombinedPlot(baseResultsPath,metrics, colorMap, nameLatexMap, orderOfPlots)
+    % displayCrowdingDistancePlot(baseResultsPath, metrics, colorMap, nameLatexMap, orderOfPlots);
     % 
      % Requires the removed bracketsDistanceCount metric.
      % displayDistanceSinglePlot(baseResultsPath,metrics, usePrecentage,nameLatexMap, orderOfPlots)
@@ -204,7 +206,8 @@ function displayCalculatedMetricsRelevant(vesselName, resultsPath, allowOutdated
     for fullApproach = orderOfPlots(startsWith(orderOfPlots,"FullWP"))
         displayStatistcalTestsFull(baseResultsPath,metrics, experimentInfoMap,orderOfPlots, vesselName, nameMapPlot, fullApproach)
     end
-    %displayStatistcalTestsApproaches(baseResultsPath,metrics, experimentInfoMap,orderOfPlots, vesselName,nameLatexMap)
+    writeFullWPTableBundle(baseResultsPath, orderOfPlots);
+    displayStatistcalTestsApproaches(baseResultsPath,metrics, experimentInfoMap,orderOfPlots, vesselName,nameMapPlot)
 
 
    
@@ -538,48 +541,28 @@ end
 
 % KEEP 
 function displayStatistcalTestsApproaches(baseResultsPath,metrics, experimentInfoMap,orderOfPlots, vesselName,nameMap)
-    comparedAppraochesMap = copyMap(experimentInfoMap);
-
-   
-
-    for waypointKey = metrics.keys()
-        wptIndex = waypointKey{:};
-        waypointMetrics = metrics(wptIndex);
-        StatisticalComparisonResults = ('StatisticalComparwaypointMetricsisonResults');
-        StatisticalComparisonResults;
-    end
-
-    resultsTransformed = [];
-    for approachNameKey = experimentInfoMap.keys
-        approachName = approachNameKey{:};
-        comparedAppraochesMap.remove(approachName)
-
-        for comparedApproachNameKey = comparedAppraochesMap.keys
-            comparedApproachName = comparedApproachNameKey{:};    
-            singleResultsTransformed = [string(approachName) string(comparedApproachName)];
+    % RQ2 compares incremental variants using the already calculated tests.
+    incremental = orderOfPlots(startsWith(orderOfPlots,"IncWP"));
+    resultsTransformed = strings(0, 0);
+    for leftIdx = 1:numel(incremental)-1
+        approachName = incremental(leftIdx);
+        for rightIdx = leftIdx+1:numel(incremental)
+            comparedApproachName = incremental(rightIdx);
+            singleResultsTransformed = [approachName, comparedApproachName];
             for waypointKey = metrics.keys()
-                wptIndex = waypointKey{:};
-                waypointMetrics = metrics(wptIndex);
-                StatisticalComparisonResults = waypointMetrics('StatisticalComparisonResults');
-                approachName;
-                comparedApproachName;
-                currentCompersationResults = StatisticalComparisonResults(StatisticalComparisonResults(:,1)==approachName & StatisticalComparisonResults(:,2)==comparedApproachName,:);
-                if isempty(currentCompersationResults)
-                    currentCompersationResults;
+                waypointMetrics = metrics(waypointKey{:});
+                comparisons = waypointMetrics('StatisticalComparisonResults');
+                selected = comparisons(:,1)==approachName & comparisons(:,2)==comparedApproachName;
+                if ~any(selected)
+                    selected = comparisons(:,1)==comparedApproachName & comparisons(:,2)==approachName;
                 end
-                %currentCompersationResults
-                currentCompersationResults(3:end);
-                singleResultsTransformed = [singleResultsTransformed currentCompersationResults(3:end)];
-                
+                assert(nnz(selected)==1,'Analysis:MissingComparison', ...
+                    'Expected one saved comparison for %s and %s.',approachName,comparedApproachName);
+                singleResultsTransformed = [singleResultsTransformed, comparisons(selected,3:end)];
             end
             resultsTransformed = [resultsTransformed; singleResultsTransformed];
-
         end
-
-
     end
-    resultsTransformed;
-    
 
     filename = append(baseResultsPath,"/plots/HV/","StatisticalTestsApproaches.tex");
 
@@ -705,6 +688,62 @@ function displayStatistcalTestsApproaches(baseResultsPath,metrics, experimentInf
 end
 
 % KEEP 
+function displayCrowdingDistancePlot(baseResultsPath, metrics, colorMap, nameMap, orderOfPlots)
+    metricKeys = metrics.keys();
+    numPlots = numel(metricKeys);
+    numApproaches = numel(orderOfPlots);
+    figure('Units','centimeters','Position',[2, 2, 80, 25],'Color','w');
+    t = tiledlayout(2,ceil(numPlots/2),'TileSpacing','compact','Padding','compact');
+    legendHandles = gobjects(1,numApproaches);
+    names = cell(1,numApproaches);
+
+    for waypointIdx = 1:numPlots
+        wptIndex = metricKeys{waypointIdx};
+        waypointMetrics = metrics(wptIndex);
+        nexttile;
+        hold on;
+        for approachIdx = 1:numApproaches
+            approachName = orderOfPlots(approachIdx);
+            approachMetric = waypointMetrics(approachName);
+            distances = approachMetric('crowdingDistance');
+            b = boxchart(approachIdx*ones(size(distances)),distances);
+            thisColor = colorMap(approachName);
+            b.BoxFaceColor = thisColor;
+            b.BoxFaceAlpha = 0.45;
+            b.BoxEdgeColor = thisColor;
+            b.WhiskerLineColor = thisColor;
+            b.MarkerColor = thisColor;
+            b.LineWidth = 2;
+            b.BoxWidth = 0.7;
+            b.MarkerStyle = 'o';
+            b.MarkerSize = 6;
+            if waypointIdx == 1
+                legendHandles(approachIdx) = b;
+                names{approachIdx} = nameMap(approachName);
+            end
+        end
+        title("Waypoint " + string(wptIndex),'FontSize',22,'FontWeight','bold');
+        xticks(1:numApproaches);
+        xticklabels({});
+        xlim([0.5,numApproaches+0.5]);
+        set(gca,'FontSize',20);
+        grid on;
+        box on;
+    end
+
+    ylabel(t,'Mean crowding distance','FontSize',24,'FontWeight','bold');
+    lgd = legend(legendHandles,names,'Orientation','horizontal','Interpreter','latex');
+    lgd.Layout.Tile = 'south';
+    lgd.FontSize = 28;
+    lgd.Box = 'off';
+    lgd.ItemTokenSize = [50,28];
+    exportFolder = fullfile(baseResultsPath,'plots','CrowdingDistance');
+    if ~isfolder(exportFolder)
+        mkdir(exportFolder);
+    end
+    exportgraphics(gcf,fullfile(exportFolder,'boxPlotCrowdingDistance.png'),'Resolution',300);
+end
+
 function displayHVcombinedPlot(baseResultsPath, metrics, colorMap, nameMap, orderOfPlots)
 
     % ------------------------------------------------------------
@@ -744,10 +783,10 @@ function displayHVcombinedPlot(baseResultsPath, metrics, colorMap, nameMap, orde
     legendOrientation = 'horizontal';
     legendInterpreter = 'latex';
     legendTileLocation = 'south';
-    legendFontSize = 28;
+    legendFontSize = 18;
     legendBox = 'off';
 
-    legendItemTokenSize = [50, 28];
+    legendItemTokenSize = [25, 18];
 
 
     %finalFontSize = 25;
@@ -806,12 +845,13 @@ function displayHVcombinedPlot(baseResultsPath, metrics, colorMap, nameMap, orde
     % Figure and layout
     % ------------------------------------------------------------
     numRows = ceil(numPlots / numCols);
+    figurePosition(4) = max(28, 10 * numRows + 8);
 
     figure('Units', 'centimeters', ...
         'Position', figurePosition, ...
         'Color', figureBackgroundColor);
 
-    t = tiledlayout(2, ceil(numPlots / 2), ...
+    t = tiledlayout(numRows, numCols, ...
         'TileSpacing', tileSpacing, ...
         'Padding', tilePadding);
 
@@ -902,7 +942,7 @@ function displayHVcombinedPlot(baseResultsPath, metrics, colorMap, nameMap, orde
     lgd.Layout.Tile = legendTileLocation;
     
     lgd.FontSize = legendFontSize;
-    lgd.NumColumns = numApproaches;   % force single row
+    lgd.NumColumns = min(4, numApproaches);
     lgd.ItemTokenSize = legendItemTokenSize;
     
     lgd.Box = legendBox;
@@ -1002,12 +1042,13 @@ function plotTimePerWaypointBoxplots(baseResultsPath, dataCell, plotTitles, name
     boxWidth = 0.7;
     markerSize = 6;
 
-    legendFontSize = 28;
-    legendItemTokenSize = [50, 28];
+    legendFontSize = 18;
+    legendItemTokenSize = [25, 18];
 
     numPlots = length(dataCell);
     numApproaches = size(dataCell{1},1);
     numRows = ceil(numPlots / numCols);
+    figurePosition(4) = max(28, 10 * numRows + 8);
 
     figure('Units','centimeters','Position',figurePosition,'Color','w');
 
@@ -1062,7 +1103,7 @@ function plotTimePerWaypointBoxplots(baseResultsPath, dataCell, plotTitles, name
 
     lgd.Layout.Tile = 'south';
     lgd.FontSize = legendFontSize;
-    lgd.NumColumns = numApproaches;
+    lgd.NumColumns = min(4, numApproaches);
     lgd.ItemTokenSize = legendItemTokenSize;
     lgd.Box = 'off';
 
@@ -1074,8 +1115,8 @@ end
 function plotTotalTimeBoxplot(baseResultsPath, accumulatedTimeMap, colorMap, namesMap)
 
     axisFontSize = 20;
-    legendFontSize = 28;
-    legendItemTokenSize = [50,28];
+    legendFontSize = 18;
+    legendItemTokenSize = [25,18];
 
     keysList = accumulatedTimeMap.keys();
 
@@ -1092,7 +1133,7 @@ function plotTotalTimeBoxplot(baseResultsPath, accumulatedTimeMap, colorMap, nam
 
     numApproaches = size(matrix,1);
 
-    figure('Units','centimeters','Position',[2,2,50,25],'Color','w');
+    figure('Units','centimeters','Position',[2,2,65,30],'Color','w');
     hold on;
 
     legendHandles = gobjects(1,numApproaches);
@@ -1133,7 +1174,7 @@ function plotTotalTimeBoxplot(baseResultsPath, accumulatedTimeMap, colorMap, nam
 
     lgd.Location = 'southoutside';
     lgd.FontSize = legendFontSize;
-    lgd.NumColumns = numApproaches;
+    lgd.NumColumns = min(4, numApproaches);
     lgd.ItemTokenSize = legendItemTokenSize;
     lgd.Box = 'off';
 
@@ -1521,8 +1562,8 @@ function displayTimeUsage(baseResultsPath,metrics,vesselName,nameMap, orderOfPlo
             waypointMetrics.remove('StatisticalComparisonResults');
         end
 
-        for approachKey = waypointMetrics.keys()
-            appraochName = approachKey{:};
+        for approachIdx = 1:numel(orderOfPlots)
+            appraochName = orderOfPlots(approachIdx);
             %if any(ismember(appraochName, overallMap.keys()))
             %    overall = overallMap(appraochName);
             %else 
@@ -1601,7 +1642,7 @@ function displayTimeUsage(baseResultsPath,metrics,vesselName,nameMap, orderOfPlo
         
         figure(figureNum)
         %set(gcf, 'Position', [100, 100, 1512, 982]); % Set the figure size and position
-        set(gcf, 'Position', [2, 2, 50, 20]); % Set the figure size and position
+        set(gcf, 'Units', 'centimeters', 'Position', [2, 2, max(45, 4 * numel(approachNamesPlot)), 25]);
          
         
         %boxplot(timeUsage, 'Whisker', 1.5)
@@ -1613,8 +1654,11 @@ function displayTimeUsage(baseResultsPath,metrics,vesselName,nameMap, orderOfPlo
         ax.FontSize = 18;
         
 
-        ax.XTickLabel = approachNamesPlot; 
-        set(gca, 'TickLabelInterpreter', 'latex');
+        % Matrix-form boxchart supplies categorical ticks; retain those positions.
+        ax.XTickMode = 'auto';
+        ax.XTickLabel = strrep(string(approachNamesPlot), '_', '-');
+        ax.XTickLabelRotation = 30;
+        set(gca, 'TickLabelInterpreter', 'none');
         fileName = append(baseResultsPath,"/plots/Time/boxPlotTimeUsage-WPindex-", string(wptIndex),".png"); % change
         
     
@@ -1634,7 +1678,7 @@ function displayTimeUsage(baseResultsPath,metrics,vesselName,nameMap, orderOfPlo
     end
 
     figure(figureNum)
-    set(gcf, 'Position', [100, 100, 1512, 982]); % Set the figure size and position
+    set(gcf, 'Units', 'centimeters', 'Position', [2, 2, max(45, 4 * numel(approachNamesPlot)), 25]);
     accumatedTimeMatrix;
     %boxplot(accumatedTimeMatrix', 'Whisker', 1.5)
     boxchart(accumatedTimeMatrix') %, 'Whisker', 1.5)
@@ -1643,8 +1687,11 @@ function displayTimeUsage(baseResultsPath,metrics,vesselName,nameMap, orderOfPlo
     ax = gca; % Get current axes
     ax.FontSize = 18;
 
-    ax.XTickLabel = approachNamesPlot;
-    set(gca, 'TickLabelInterpreter', 'latex');
+    % Matrix-form boxchart supplies categorical ticks; retain those positions.
+    ax.XTickMode = 'auto';
+    ax.XTickLabel = strrep(string(approachNamesPlot), '_', '-');
+    ax.XTickLabelRotation = 30;
+    set(gca, 'TickLabelInterpreter', 'none');
     fileName = append(baseResultsPath,"/plots/Time/boxPlotTimeUsage-accumulated.png");
 
     exportgraphics(ax,fileName,'Resolution',300)
@@ -1662,7 +1709,7 @@ function displayTimeUsage(baseResultsPath,metrics,vesselName,nameMap, orderOfPlo
 
     %nameMap = containers.Map(...
     %    {'FullWP','IncWP_KP','IncWP_Unst','IncWP_Prox','RandomSearch','IncWP_Rnd','IncWP_Kmeans'}, ...
-    %    {'\fullWptSearch','\KneeSel','\IncWP_Unst','\IncWP_Prox','\RandomSearch','\IncWP_Rnd','\KmeansSel'} ...
+    %    {'\fullWptSearch','\KneeSel','\MaxInstabilitySel','\MinDiffWP','\RandomSearch','\RandomSel','\KmeansSel'} ...
     %);
 
     filename = append(baseResultsPath,"/plots/Time/","timeUsage_results_table.tex");
@@ -1682,7 +1729,7 @@ function displayTimeUsage(baseResultsPath,metrics,vesselName,nameMap, orderOfPlo
         fprintf(fid, '\\midrule\n');
 
         singleWaypointInfo = waypointInfoMap(wptIndex);
-        singleWaypointInfo = singleWaypointInfo(2:end,:); %% skip the first since it is "FullWP"
+        % Retain all selected approaches, including FullWP50 and its cutoff view.
         numApproachesAndWaypoints = size(singleWaypointInfo, 1);
 
 
@@ -1808,7 +1855,7 @@ function timeUsageNoBracket(baseResultsPath, metrics, nameMap, orderOfPlots, ves
     % ------------------------------------------------------------
     % Plot/data parameters
     % ------------------------------------------------------------
-    orderOfPlots(orderOfPlots == "RandomSearch") = [];
+    % Include RandomSearch and every available FullWP time-cutoff variant.
 
     missingValueReplacement = -1;
     timeConversionToMinutes = 60;
@@ -1818,7 +1865,7 @@ function timeUsageNoBracket(baseResultsPath, metrics, nameMap, orderOfPlots, ves
     % ------------------------------------------------------------
     % Figure parameters
     % ------------------------------------------------------------
-    figurePosition = [2, 2, 80, 25];
+    figurePosition = [2, 2, max(50, 6 * numel(orderOfPlots)), 28];
     figureBackgroundColor = 'w';
 
     exportResolution = 300;
@@ -1849,15 +1896,15 @@ function timeUsageNoBracket(baseResultsPath, metrics, nameMap, orderOfPlots, ves
     % ------------------------------------------------------------
     % Font parameters
     % ------------------------------------------------------------
-    cellValueFontSize = 24;
-    approachHeaderFontSize = 36;
-    axisLabelFontSize = 34;
-    xTickFontSize = 30;
+    cellValueFontSize = 18;
+    approachHeaderFontSize = 18;
+    axisLabelFontSize = 20;
+    xTickFontSize = 18;
 
     approachHeaderYOffset = -0.1;
 
     colorbarLabelText = 'Time in min';
-    colorbarLabelFontSize = 26;
+    colorbarLabelFontSize = 20;
     colorbarLabelFontWeight = 'bold';
 
     % ------------------------------------------------------------
@@ -2104,20 +2151,22 @@ function timeUsageNoBracket(baseResultsPath, metrics, nameMap, orderOfPlots, ves
         colEnd = colStart + groupPatternLength - 2;
 
         groupCenter = mean(xCenter(colStart:colEnd));
-        headerLabel = names(groupIdx);
+        % Two lines keep cutoff labels inside their approach column.
+        headerLabel = strrep(char(orderOfPlots(groupIdx)), '_TimeCutoff', sprintf('\ntime-limited'));
+        headerLabel = strrep(headerLabel, '_', '-');
 
         text(groupCenter, approachHeaderYOffset, headerLabel, ...
             'HorizontalAlignment', 'center', ...
             'VerticalAlignment', 'bottom', ...
             'FontWeight', 'bold', ...
             'FontSize', approachHeaderFontSize, ...
-            'Interpreter', 'latex');
+            'Interpreter', 'none');
     end
 
     % ------------------------------------------------------------
     % Axis labels
     % ------------------------------------------------------------
-    numWpt = cols / groupPatternLength;
+    numWpt = rows;
 
     customLabelsArray = {};
 
@@ -2126,6 +2175,7 @@ function timeUsageNoBracket(baseResultsPath, metrics, nameMap, orderOfPlots, ves
     end
 
     axis tight;
+    set(gca, 'Units', 'normalized', 'Position', [0.06, 0.14, 0.84, 0.68]);
     set(gca, 'YDir', 'reverse');
 
     set(gca, ...
@@ -2173,7 +2223,7 @@ function distanceNoBracket(baseResultsPath, metrics, nameMap, orderOfPlots, vess
     % ------------------------------------------------------------
     % Plot/data parameters
     % ------------------------------------------------------------
-    orderOfPlots(orderOfPlots == "RandomSearch") = [];
+    % Include RandomSearch and every available FullWP time-cutoff variant.
 
     missingValueReplacement = -1;
     percentageScale = 100;
@@ -2186,7 +2236,7 @@ function distanceNoBracket(baseResultsPath, metrics, nameMap, orderOfPlots, vess
     % ------------------------------------------------------------
     % Figure parameters
     % ------------------------------------------------------------
-    figurePosition = [2, 2, 80, 25];
+    figurePosition = [2, 2, max(50, 6 * numel(orderOfPlots)), 28];
     figureBackgroundColor = 'w';
 
     exportResolution = 300;
@@ -2220,15 +2270,15 @@ function distanceNoBracket(baseResultsPath, metrics, nameMap, orderOfPlots, vess
     % ------------------------------------------------------------
     % Font parameters
     % ------------------------------------------------------------
-    cellValueFontSize = 24;
-    approachHeaderFontSize = 36;
-    axisLabelFontSize = 34;
-    xTickFontSize = 30;
+    cellValueFontSize = 18;
+    approachHeaderFontSize = 18;
+    axisLabelFontSize = 20;
+    xTickFontSize = 18;
 
     approachHeaderYOffset = -0.1;
 
     colorbarLabelText = '% of all individuals';
-    colorbarLabelFontSize = 26;
+    colorbarLabelFontSize = 20;
     colorbarLabelFontWeight = 'bold';
 
     % ------------------------------------------------------------
@@ -2444,7 +2494,8 @@ function distanceNoBracket(baseResultsPath, metrics, nameMap, orderOfPlots, vess
                 continue;
             end
 
-            blockStart = floor((colIdx - 1) / categoryBlockSize) * categoryBlockSize + 1;
+            % Each approach has three category columns followed by a spacer.
+            blockStart = floor((colIdx - 1) / groupPatternLength) * groupPatternLength + 1;
             rowTriplet = data(rowIdx, blockStart:blockStart + categoryBlockSize - 1);
 
             currentCategoryIdx = colIdx - blockStart + 1;
@@ -2524,20 +2575,22 @@ function distanceNoBracket(baseResultsPath, metrics, nameMap, orderOfPlots, vess
         colEnd = colStart + groupPatternLength - 2;
 
         groupCenter = mean(xCenter(colStart:colEnd));
-        headerLabel = names(groupIdx);
+        % Two lines keep cutoff labels inside their approach column.
+        headerLabel = strrep(char(orderOfPlots(groupIdx)), '_TimeCutoff', sprintf('\ntime-limited'));
+        headerLabel = strrep(headerLabel, '_', '-');
 
         text(groupCenter, approachHeaderYOffset, headerLabel, ...
             'HorizontalAlignment', 'center', ...
             'VerticalAlignment', 'bottom', ...
             'FontWeight', 'bold', ...
             'FontSize', approachHeaderFontSize, ...
-            'Interpreter', 'latex');
+            'Interpreter', 'none');
     end
 
     % ------------------------------------------------------------
     % Axis labels
     % ------------------------------------------------------------
-    numWpt = cols / categoryBlockSize;
+    numWpt = rows;
 
     customLabelsArray = {};
 
@@ -2546,6 +2599,7 @@ function distanceNoBracket(baseResultsPath, metrics, nameMap, orderOfPlots, vess
     end
 
     axis tight;
+    set(gca, 'Units', 'normalized', 'Position', [0.06, 0.14, 0.84, 0.68]);
     set(gca, 'YDir', 'reverse');
 
     set(gca, ...
@@ -2609,7 +2663,7 @@ end
 
 % KEEP 
 function latexTimeUsagePerWaypoint(baseResultsPath, metrics, nameMap, orderOfPlots, vesselName)
-    orderOfPlots(orderOfPlots == "RandomSearch") = [];
+    % Include RandomSearch in the exported timing table.
     %orderOfPlots(orderOfPlots == "FullWP") = [];
     
     
@@ -2692,7 +2746,7 @@ function latexTimeUsagePerWaypoint(baseResultsPath, metrics, nameMap, orderOfPlo
                 prevTime = zeros(size(approachTimeExperiments(end,:)));
             end
             
-            if appraochName == "FullWP"
+            if startsWith(appraochName,"FullWP")
                 prevTime = approachTimeExperiments(end,:); 
             else
                 prevTime =  prevTime + approachTimeExperiments(end,:);
@@ -3644,4 +3698,102 @@ function matrix = appendPlotRow(matrix, values)
         padded(end,1:numel(values)) = values(:)';
     end
     matrix = padded;
+end
+
+function writeFullWPTableBundle(baseResultsPath, orderOfPlots)
+% The paper's original input filename includes all selected FullWP variants.
+    fullNames = orderOfPlots(startsWith(orderOfPlots,"FullWP"));
+    parts = strings(1, numel(fullNames));
+    for k = 1:numel(fullNames)
+        filename = fullfile(baseResultsPath,'plots','HV',"StatisticalTests"+fullNames(k)+"set.tex");
+        parts(k) = strtrim(string(fileread(filename)));
+    end
+    filename = fullfile(baseResultsPath,'plots','HV','StatisticalTestsFullWPset.tex');
+    fid = fopen(filename,'w');
+    assert(fid ~= -1,'Analysis:TableOutput','Cannot write %s.',filename);
+    cleanup = onCleanup(@() fclose(fid));
+    separator = [' ' char(92) char(92) newline];
+    fprintf(fid,'%s',strjoin(parts,separator));
+end
+
+function displayHVReferencePoints(baseResultsPath, vesselName, waypointRangesMap, metrics)
+% Report reference coordinates; never recalculate HV or change saved metrics.
+    waypointKeys = string(waypointRangesMap.keys());
+    [waypointNumbers, order] = sort(str2double(waypointKeys));
+    waypointKeys = waypointKeys(order);
+    count = numel(waypointKeys);
+    references = NaN(count,2);
+    offsets = NaN(count,2);
+    originalReferences = NaN(count,2);
+    sources = strings(count,1);
+    for k = 1:count
+        waypoint = waypointKeys(k);
+        ranges = waypointRangesMap(waypoint);
+        % Older results did not record reference metadata. These coordinates
+        % are reconstructed from the saved combinedResults, not verified
+        % against the historical calculation that produced finalResults.
+        references(k,:) = [-ranges(3), ranges(5)];
+        offsets(k,:) = [-ranges(3), 0];
+        originalReferences(k,:) = [0, ranges(5)];
+        sources(k) = "Reconstructed from combinedResults";
+        recorded = false;
+        if ~isKey(metrics,waypoint), continue; end
+        waypointMetrics = metrics(waypoint);
+        for approach = string(waypointMetrics.keys())
+            if approach == "StatisticalComparisonResults", continue; end
+            values = waypointMetrics(approach);
+            if ~isa(values,'containers.Map') || ...
+                    ~all(isKey(values,{'HVReferencePoint','HVObjectiveOffset','HVOriginalReferencePoint'}))
+                continue;
+            end
+            reference = values('HVReferencePoint');
+            offset = values('HVObjectiveOffset');
+            original = values('HVOriginalReferencePoint');
+            if recorded && (~isequaln(reference,references(k,:)) || ...
+                    ~isequaln(offset,offsets(k,:)) || ~isequaln(original,originalReferences(k,:)))
+                warning('Analysis:InconsistentHVReferences', ...
+                    '%s waypoint %s has different recorded HV references across approaches.',vesselName,waypoint);
+                references(k,:) = NaN;
+                offsets(k,:) = NaN;
+                originalReferences(k,:) = NaN;
+                sources(k) = "Inconsistent recorded references; inspect metrics";
+                break;
+            end
+            references(k,:) = reference;
+            offsets(k,:) = offset;
+            originalReferences(k,:) = original;
+            sources(k) = "Recorded during HV calculation";
+            recorded = true;
+        end
+    end
+    referenceTable = table(repmat(string(vesselName),count,1),waypointNumbers(:), ...
+        references(:,1),references(:,2),offsets(:,1), ...
+        originalReferences(:,1),originalReferences(:,2),sources, ...
+        'VariableNames',{'CaseStudy','Waypoint','HVReferenceF1','HVReferenceF2', ...
+        'FirstObjectiveOffset','OriginalReferenceF1','OriginalReferenceF2','ReferenceSource'});
+    fprintf('\nHV reference points for %s (before division by the reference):\n',vesselName);
+    disp(referenceTable);
+    if any(startsWith(sources,"Reconstructed"))
+        fprintf('Older results: reconstructed references are not a historical provenance check.\n');
+    end
+    folder = fullfile(baseResultsPath,'plots','HV');
+    writetable(referenceTable,fullfile(folder,'HVReferencePoints.csv'));
+    filename = fullfile(folder,'HVReferencePoints.tex');
+    fid = fopen(filename,'w');
+    assert(fid ~= -1,'Analysis:TableOutput','Cannot write %s.',filename);
+    cleanup = onCleanup(@() fclose(fid));
+    slash = char(92);
+    rowEnd = [' ' slash slash newline];
+    fprintf(fid,'%s\n','% r1 and r2 are passed to hypervolume after adding the first-objective offset.');
+    fprintf(fid,'%s\n','% See HVReferencePoints.csv for original coordinates and provenance.');
+    fprintf(fid,'%s\n',[slash 'begin{tabular}{llrrr}']);
+    fprintf(fid,'%s\n',[slash 'hline']);
+    fprintf(fid,'%s',['Case study & Waypoint & $r_1$ & $r_2$ & First-objective offset' rowEnd]);
+    fprintf(fid,'%s\n',[slash 'hline']);
+    for k = 1:count
+        fprintf(fid,'%s & %d & %.10g & %.10g & %.10g%s',char(vesselName), ...
+            waypointNumbers(k),references(k,1),references(k,2),offsets(k,1),rowEnd);
+    end
+    fprintf(fid,'%s\n',[slash 'hline']);
+    fprintf(fid,'%s\n',[slash 'end{tabular}']);
 end

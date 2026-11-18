@@ -5,7 +5,7 @@ function uniquePoints(vesselName)
 
     resultsPathInfo = what("ExperimentsResults");
     resultsPath = char(resultsPathInfo.path);
-    baseResultsPath = append(resultsPath,"/", vesselName, "/AnalysedResults/");
+    baseResultsPath = analysisVesselFolder(resultsPath, vesselName);
 
     experimentInfoMap = loadExperimentsStatus(vesselName);
 

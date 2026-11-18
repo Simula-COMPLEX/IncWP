@@ -2,11 +2,11 @@ function displayCalculatedMetrics(vesselName, resultsPath)
     close all
     if nargin < 2 || isempty(resultsPath)
         projectRoot = fileparts(which("setupProject.m"));
-        resultsPath = char(fullfile(projectRoot, "analysisResults", "experimentsData"));
+        resultsPath = char(fullfile(projectRoot, "analysisResults"));
     else
         resultsPath = char(resultsPath);
     end
-    baseResultsPath = append(resultsPath,"/", vesselName, "/AnalysedResults/");
+    baseResultsPath = analysisVesselFolder(resultsPath, vesselName);
     vesselResultsPathBase = append(resultsPath, "/", vesselName,"/");
 
     

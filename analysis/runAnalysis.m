@@ -30,7 +30,7 @@ function analysisPath = runAnalysis(vesselName, dataPath, timeLimitPolicy, usedS
     end
     analysisPath = fullfile(projectRoot, "analysisResults");
 
-    baseResultsPath = fullfile(analysisPath, vesselName, 'AnalysedResults');
+    baseResultsPath = analysisVesselFolder(analysisPath, vesselName);
 
     FullpathResultsIntoIncremental(vesselName, false, dataPath, usedSave);
     calculatePathForEachApproach(vesselName, dataPath, analysisPath, usedSave);

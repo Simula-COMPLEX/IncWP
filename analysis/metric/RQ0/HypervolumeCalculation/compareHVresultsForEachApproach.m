@@ -6,7 +6,7 @@ function compareHVresultsForEachApproach(vesselName, onServer)
 
     resultsPathInfo = what("ExperimentsResults");
     resultsPath = char(resultsPathInfo.path);
-    baseResultsPath = append(resultsPath,"/", vesselName, "/AnalysedResults/");
+    baseResultsPath = analysisVesselFolder(resultsPath, vesselName);
 
     display("Currently calculating hypervolume and comperisation of HV")
     HVresultsPath = append(baseResultsPath,"HVresults");
