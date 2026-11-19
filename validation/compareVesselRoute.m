@@ -1,10 +1,12 @@
-function results = compareVesselRoute(vessel, waypoints, generation, individual, showResults)
+function results = compareVesselRoute(vessel, waypoints, generation, individual, showResults, sourceApproach, experimentNumber)
     arguments
         vessel (1,1) string
         waypoints = []
         generation (1,1) double = 1
         individual (1,1) double = 1
         showResults (1,1) logical = true
+        sourceApproach (1,1) string = "FullWP10"
+        experimentNumber (1,1) double = 1
     end
     root = fileparts(fileparts(mfilename('fullpath')));
     oldPath = path;
@@ -32,19 +34,48 @@ function results = compareVesselRoute(vessel, waypoints, generation, individual,
         otherwise
             error('Unknown vessel: %s',vessel);
     end
-    source = fullfile(root,'experimentsData',vessel,'FullWP-exNum1');
-    if ~isfile(fullfile(source,'setupConfiguration.mat'))
-        source = fullfile(root,'validation','comparisonInputs',vessel,'FullWP-exNum1');
+    source = fullfile(root,'experimentsData',vessel,sourceApproach+"-exNum"+experimentNumber);
+    savedObjective = [NaN NaN];
+    if startsWith(sourceApproach,"FullWP")
+        if ~isfile(fullfile(source,'setupConfiguration.mat'))
+            source = fullfile(root,'validation','comparisonInputs',vessel,sourceApproach+"-exNum"+experimentNumber);
+        end
+        setup = load(fullfile(source,'setupConfiguration.mat'),'parameter');
+        settings = setup.parameter.shipInformation;
+        environment = setup.parameter.enviromentRandom;
+        if isempty(waypoints)
+            populationFile = string(setup.parameter.populationType)+"-population-g"+generation+".mat";
+            saved = load(fullfile(source,populationFile),'Population');
+            decisions = saved.Population.decs;
+            objectives = saved.Population.objs;
+            waypoints = [zeros(1,dimension); reshape(decisions(individual,:),dimension,[])'];
+            savedObjective = objectives(individual,:);
+        end
+    elseif sourceApproach == "IncWP_KP"
+        settings = loadShipSearchParameters(vessel);
+        saved = load(fullfile(source,'finalInformation.mat'),'enviromentRandom');
+        environment = saved.enviromentRandom;
+        if isempty(waypoints)
+            finalWaypoint = settings.numWaypoints+1;
+            waypoints = zeros(finalWaypoint,dimension);
+            for waypointIndex = 2:finalWaypoint-1
+                selected = load(fullfile(source,"WptIdx-resultsWpt-"+waypointIndex+".mat"), ...
+                    'finalPopulation','indexOfBestIteration');
+                selectedDecisions = selected.finalPopulation.decs;
+                waypoints(waypointIndex,:) = ...
+                    selectedDecisions(selected.indexOfBestIteration,:);
+            end
+            populationFile = "WptIdx-"+finalWaypoint+"-population-g"+generation+".mat";
+            saved = load(fullfile(source,populationFile),'Population');
+            decisions = saved.Population.decs;
+            objectives = saved.Population.objs;
+            waypoints(end,:) = decisions(individual,:);
+            savedObjective = objectives(individual,:);
+        end
+    else
+        error('Comparison:UnknownSource','Unsupported source approach: %s',sourceApproach);
     end
-    setup = load(fullfile(source,'setupConfiguration.mat'),'parameter');
-    environment = setup.parameter.enviromentRandom;
-    radius = setup.parameter.shipInformation.R_switch;
-    if isempty(waypoints)
-        populationFile = string(setup.parameter.populationType)+"-population-g"+generation+".mat";
-        saved = load(fullfile(source,populationFile),'Population');
-        decisions = saved.Population.decs;
-        waypoints = [zeros(1,dimension); reshape(decisions(individual,:),dimension,[])'];
-    end
+    radius = settings.R_switch;
     assert(size(waypoints,2)==dimension && size(waypoints,1)>=2 && all(waypoints(1,:)==0), ...
         'Supply a route with %d columns including the origin as its first row.',dimension);
     wpt.pos.x = waypoints(:,1);
@@ -147,8 +178,28 @@ function results = compareVesselRoute(vessel, waypoints, generation, individual,
     results.comparison.PathLengthDifference_m = abs(fullPathLength-incPathLength);
     results.comparison.SampleCountDifference = fullSamples-incSamples;
     [results.fitness,segmentFitness] = calculateComparisonFitness( ...
-        setup.parameter.shipInformation.initialPoints,waypoints,radius,fullPath, ...
+        settings.initialPoints,waypoints,radius,fullPath, ...
         vertcat(incSegments{:}),fullSegments,incSegments,fullReached,incReached,incError);
+    if sourceApproach == "IncWP_KP"
+        sourceFormula = "IncWP";
+        recalculatedObjective = [results.fitness.IncInstabilityFitness(1), ...
+            results.fitness.IncProximityFitness(1)];
+    else
+        sourceFormula = "FullWP";
+        recalculatedObjective = [results.fitness.FullInstabilityFitness(2), ...
+            results.fitness.FullProximityFitness(2)];
+    end
+    objectiveDifference = recalculatedObjective-savedObjective;
+    objectiveAvailable = all(isfinite(savedObjective)) && all(isfinite(recalculatedObjective));
+    objectiveMatch = NaN;
+    if objectiveAvailable
+        objectiveMatch = all(abs(objectiveDifference) <= 1e-8+1e-8*abs(savedObjective));
+    end
+    results.sourceObjectiveComparison = table(sourceFormula,savedObjective(1),savedObjective(2), ...
+        recalculatedObjective(1),recalculatedObjective(2),objectiveDifference(1),objectiveDifference(2), ...
+        objectiveAvailable,objectiveMatch,'VariableNames', ...
+        {'Formula','StoredInstability','StoredProximity','RecalculatedInstability', ...
+        'RecalculatedProximity','InstabilityDifference','ProximityDifference','Comparable','Match'});
     results.comparison = [results.comparison segmentFitness];
     [fullTypes,incTypes,typeMatches,classificationError] = comparePathTypes( ...
         fullSegmentAngles,incAngles,fullReached,incReached);
@@ -161,6 +212,8 @@ function results = compareVesselRoute(vessel, waypoints, generation, individual,
     results.generation = generation;
     results.individual = individual;
     results.source = source;
+    results.sourceApproach = sourceApproach;
+    results.experimentNumber = experimentNumber;
     results.incrementalError = incError;
     results.fullSeconds = fullSeconds;
     results.incrementalSeconds = incSeconds;

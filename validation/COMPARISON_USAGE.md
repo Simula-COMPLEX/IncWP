@@ -1,5 +1,30 @@
 # Display route comparison results
 
+## Validate saved incremental prefixes
+
+`runValidation("mariner", "IncWP_KP", 1)` now replays every saved individual
+ending at every waypoint, including partial routes. Waypoint 1 is the origin.
+Each candidate is combined with the actual selected earlier waypoints; no later
+waypoints are appended. Standard incremental runs use the saved generation files
+and actual population rows rather than a fixed population size or generation count.
+K-means validation already reconstructs all endpoints through parent mappings.
+
+`results.endpointComparison` reports route and last-segment fitness agreement
+separately for each endpoint. This is a comparison against saved fitness, not a
+trajectory/path-type equality test. The `runMarinerComparison` script is the
+separate two-simulator trajectory/path-type comparison.
+
+Mariner fitness splitting uses its measured 2D position, half-radius or LOS
+switch arrival, and checkpoint divergence rule. A full replay that stops before
+later segments leaves their fitness unavailable. K-means aggregate fitness remains
+unavailable under the existing validator; last-segment fitness is still compared.
+
+Incremental checkpoints and outputs use `validationCheckpointAllPrefixes.mat`,
+`validationInputsAllPrefixes.mat` (standard variants) and
+`validationResultsAllPrefixes.mat`. Previous final-route-only files are preserved.
+The first run starts fresh; later runs resume the all-prefix checkpoint.
+MATLAB runtime validation has not been performed during these edits.
+
 Open runRemusComparison.m, runNspauvComparison.m or runMarinerComparison.m and Run.
 Defaults: generation 1, individuals 1:10. Edit generations and individuals to
 select available saved population rows. Generation 1 inputs are prepared for all

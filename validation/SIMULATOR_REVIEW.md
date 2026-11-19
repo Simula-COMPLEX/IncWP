@@ -1,3 +1,70 @@
+# Framework rollback and comparability audit — 2026-09-18
+
+This section supersedes earlier descriptions of the optional guidance index.
+
+## Verified restoration
+
+ALOS3D.m and LOSchi.m were restored byte-for-byte from server commit
+378a933e517606c09631e75a555e5db8ee586e77. All 2,112 framework MATLAB files
+present in that commit were compared with the local files: no differences and
+none missing. This verifies the provided baseline, not an external vendor release.
+
+The six full-route simulators now supply the current two-point input directly
+to the original guidance API. The full-route input wpt is not overwritten.
+Existing clears, physical state and stopping policies are preserved.
+
+## Existing incremental data
+
+The three runSubPath functions, runVesselSimulation, incrementalWaypointProblem,
+runIncWP and runRandomSearch have no differences from that server commit.
+The removed optional guidance argument was not supplied by these incremental
+callers, so its added branch did not execute for them. Its presence alone is not
+evidence that their numerical outputs changed. Runtime equivalence is not claimed.
+
+runIncWPKmeans was changed for selectable K and named experiment folders. Its
+candidate selection was also changed (unique objective rows, randperm rather
+than repeated randi, fewer clusters when there are insufficient distinct rows).
+That can change selected parents and the random-number sequence even for K=3.
+New runs with this version are not exact reproductions of the original K=3
+algorithm. The user-requested K variants remain; no search results were rerun.
+
+performSimulation dispatch and all six full-route implementations changed.
+FullWP and full-route replays in runValidation use the changed behavior.
+extractAnglesAndPath now selects the same Mariner columns as incremental;
+previously computed FullWP/validation classifications may consequently differ.
+Incremental simulators extract their own signals and do not call that extractor.
+
+Analysis, classification, timing and result-store changes affect derived metrics,
+not the original incremental dynamics. Recomputed analysis should be distinguished
+from previously saved analysis. Existing MAT/ZIP results were not modified by
+this rollback. Their exact producing code cannot be established from the files
+inspected; do not infer universal correctness or invalidity of archived results.
+
+## Validation still required
+
+MATLAB was not launched. Static Code Analyzer checks are not numerical validation.
+Rerun runRemusComparison, runNspauvComparison and runMarinerComparison (each defaults
+to generation 1, individuals 1:10), retaining each returned results value separately.
+These compare current outputs, not every archived run. The existing incremental
+sample-budget overrun can still make a comparison unavailable at exhaustion.
+
+## Files edited in this rollback
+
+- frameworks/MSS/GNC/ALOS3D.m
+- frameworks/MSS/GNC/LOSchi.m
+- scripts/vesselSearch/globalSearch/pathSimulation/withEarlyStopping/marinerPathWithEarlyStopping.m
+- scripts/vesselSearch/globalSearch/pathSimulation/withEarlyStopping/npsauvPathWithEarlyStopping.m
+- scripts/vesselSearch/globalSearch/pathSimulation/withEarlyStopping/remus100pathWithEarlyStopping.m
+- scripts/vesselSearch/globalSearch/pathSimulation/withoutEarlyStopping/marinerPath.m
+- scripts/vesselSearch/globalSearch/pathSimulation/withoutEarlyStopping/npsauvPath.m
+- scripts/vesselSearch/globalSearch/pathSimulation/withoutEarlyStopping/remus100path.m
+- scripts/misc/README.md
+- validation/SIMULATOR_REVIEW.md
+
+No files created or deleted. No Git history changed or pushed.
+
+---
+
 # Full-path versus subpath validation review
 
 Reviewed 2026-09-16. Read-only inspection of simulator code and the saved

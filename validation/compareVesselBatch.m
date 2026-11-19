@@ -1,16 +1,21 @@
-function results = compareVesselBatch(vessel, generations, individuals)
+function results = compareVesselBatch(vessel, generations, individuals, sourceApproach, experimentNumber)
     arguments
         vessel (1,1) string
         generations (1,:) double = 1
         individuals (1,:) double = 1:10
+        sourceApproach (1,1) string = "FullWP10"
+        experimentNumber (1,1) double = 1
     end
     assert(~isempty(generations) && ~isempty(individuals),'Select at least one generation and individual.');
     results.vessel = vessel;
+    results.sourceApproach = sourceApproach;
+    results.experimentNumber = experimentNumber;
     results.generations = generations;
     results.individuals = individuals;
     results.routes = table();
     results.segments = table();
     results.fitness = table();
+    results.sourceObjectives = table();
     results.note = "Runtime includes incremental state-file IO and is not a pure dynamics-speed comparison. " + ...
         "Metrics are computed after simulation. Trajectories are not retained in batch results. " + ...
         "Means of segment RMSEs weight segments equally. Errors and unavailable segments are reported separately.";
@@ -32,8 +37,9 @@ function results = compareVesselBatch(vessel, generations, individuals)
             row.FullWPFitness = "INCOMPLETE";
             row.PathType = "INCOMPLETE";
             row.Verdict = "ERROR";
+            row.SavedObjective = "INCOMPLETE";
             try
-                route = compareVesselRoute(vessel,[],generation,individual,false);
+                route = compareVesselRoute(vessel,[],generation,individual,false,sourceApproach,experimentNumber);
                 segments = route.comparison;
                 segments.Generation = repmat(generation,height(segments),1);
                 segments.Individual = repmat(individual,height(segments),1);
@@ -44,9 +50,23 @@ function results = compareVesselBatch(vessel, generations, individuals)
                 fitness.Individual = repmat(individual,height(fitness),1);
                 if isempty(results.fitness), results.fitness = fitness;
                 else, results.fitness = [results.fitness; fitness]; end
+                sourceObjective = route.sourceObjectiveComparison;
+                sourceObjective.Generation = generation;
+                sourceObjective.Individual = individual;
+                if isempty(results.sourceObjectives), results.sourceObjectives = sourceObjective;
+                else, results.sourceObjectives = [results.sourceObjectives; sourceObjective]; end
+                if sourceObjective.Comparable
+                    if sourceObjective.Match, row.SavedObjective = "PASS";
+                    else, row.SavedObjective = "FAIL"; end
+                end
                 verdict = route.verdict;
                 for field = string(verdict.Properties.VariableNames)
                     row.(field) = verdict.(field);
+                end
+                if row.SavedObjective == "FAIL" && row.Verdict ~= "ERROR"
+                    row.Verdict = "FAIL";
+                elseif row.SavedObjective == "INCOMPLETE" && row.Verdict == "PASS"
+                    row.Verdict = "INCOMPLETE";
                 end
                 row.AllSame = route.allSame;
                 row.TotalSegments = height(segments);
@@ -86,9 +106,9 @@ function results = compareVesselBatch(vessel, generations, individuals)
     fitnessStatus(routes.IncWPFitness=="INCOMPLETE" | routes.FullWPFitness=="INCOMPLETE") = "UNAVAILABLE";
     fitnessStatus(routes.IncWPFitness=="FAIL" | routes.FullWPFitness=="FAIL") = "DIFFERENT";
     results.overview = table(routes.Generation,routes.Individual,readable(routes.PathType), ...
-        fitnessStatus,readable(routes.Trajectory),readable(routes.Reachability), ...
+        fitnessStatus,readable(routes.SavedObjective),readable(routes.Trajectory),readable(routes.Reachability), ...
         readable(routes.Verdict),'VariableNames', ...
-        {'Generation','Individual','PathType','Fitness','Trajectory','ReachedWaypoints','Overall'});
+        {'Generation','Individual','PathType','Fitness','SavedObjective','Trajectory','ReachedWaypoints','Overall'});
     if isempty(routes)
         results.verdict = "INCOMPLETE";
     elseif any(routes.Verdict=="ERROR")

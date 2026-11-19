@@ -544,7 +544,7 @@ function results = validateFullWPNoStopping(sourceFolder, writeFolder, overwrite
 end
 
 function results = validateIncremental(sourceFolder, vesselName, selectionType, writeFolder, overwriteProgress)
-% Replay selected earlier waypoints with every final-waypoint candidate.
+% Replay every saved candidate with its selected prefix, at every endpoint.
 
     %% Load the original incremental data
     settings = loadShipSearchParameters(vesselName);
@@ -552,14 +552,15 @@ function results = validateIncremental(sourceFolder, vesselName, selectionType, 
     environment = saved.enviromentRandom;
     if ~isfolder(writeFolder), mkdir(writeFolder); end
 
-    if selectionType == "IncWP_Kmeans"
+    if ~isempty(regexpi(char(selectionType),'^IncWP[-_]K\d*[-_]?Means$','once'))
         individuals = loadIncrementalIndividuals(sourceFolder, settings, selectionType);
     else
         [individuals, selectedWaypoints, numGenerations] = ...
             loadIncrementalValidationRoutes(sourceFolder, settings);
         if ~isfolder(writeFolder), mkdir(writeFolder); end
-        fprintf('IncWP validation: %d full routes, %d generations per waypoint search.\n', ...
-            height(individuals), numGenerations);
+        fprintf('IncWP validation: %d partial/full routes across %d endpoints.\n', ...
+            height(individuals), numel(unique(individuals.WaypointIndex)));
+        disp(numGenerations);
     end
     recalculatedFitness = NaN(height(individuals),2);
     recalculatedSegmentFitness = NaN(height(individuals),2);
@@ -567,18 +568,22 @@ function results = validateIncremental(sourceFolder, vesselName, selectionType, 
         'R_switch', settings.R_switch, 'enviromentRandom', environment);
 
     %% Load or create the resume checkpoint
-    checkpointFile = fullfile(writeFolder, "validationCheckpoint.mat");
+    checkpointFile = fullfile(writeFolder, "validationCheckpointAllPrefixes.mat");
     metadata = struct('mode', string(selectionType), 'sourceFolder', string(sourceFolder), ...
         'settings', settings, 'environment', environment, ...
         'individuals', individuals, 'numIndividuals', height(individuals));
+    if ~isempty(regexpi(char(selectionType),'^IncWP[-_]K\d*[-_]?Means$','once'))
+        % Do not reuse old checkpoints that deliberately stored NaN aggregates.
+        metadata.fitnessFormula = "segmentMeanWithoutInitialZero-v1";
+    end
     state = struct('recalculatedFitness', recalculatedFitness, ...
         'recalculatedSegmentFitness', recalculatedSegmentFitness);
     checkpoint = loadValidationCheckpoint(checkpointFile, metadata, state, overwriteProgress);
     recalculatedFitness = checkpoint.state.recalculatedFitness;
     recalculatedSegmentFitness = checkpoint.state.recalculatedSegmentFitness;
 
-    if selectionType ~= "IncWP_Kmeans"
-        save(fullfile(writeFolder, "validationInputs.mat"), ...
+    if isempty(regexpi(char(selectionType),'^IncWP[-_]K\d*[-_]?Means$','once'))
+        save(fullfile(writeFolder, "validationInputsAllPrefixes.mat"), ...
             "individuals", "selectedWaypoints", "numGenerations", "settings", "environment");
     end
 
@@ -586,11 +591,25 @@ function results = validateIncremental(sourceFolder, vesselName, selectionType, 
     fprintf('IncWP validation: %d/%d individuals already completed.\n', ...
         checkpoint.completedIndividuals, height(individuals));
     displayValidationOverview(checkpoint);
-    for index = checkpoint.completedIndividuals+1:height(individuals)
+    firstIndividual = checkpoint.completedIndividuals+1;
+    for index = firstIndividual:height(individuals)
+        if index==firstIndividual || ...
+                individuals.WaypointIndex(index)~=individuals.WaypointIndex(index-1)
+            fprintf('Validating routes ending at waypoint %d (%d/%d).\n', ...
+                individuals.WaypointIndex(index),index,height(individuals));
+        end
         points = individuals.Waypoints{index};
-        [path, ~, ~, ~, ~] = performSimulation(reshape(points(2:end,:)',1,[]), obj);
-        scores = incrementalSegmentFitness(path, points, settings);
-        recalculatedFitness(index,:) = accumulateFitness(scores, selectionType);
+        switches = [];
+        if string(vesselName)=="mariner"
+            wpt.pos.x = points(:,1);
+            wpt.pos.y = points(:,2);
+            [data,~,switches] = marinerPathWithEarlyStopping(wpt,settings.R_switch,environment);
+            [~,path] = extractAnglesAndPath(data,[],"mariner");
+        else
+            [path, ~, ~, ~, ~] = performSimulation(reshape(points(2:end,:)',1,[]), obj);
+        end
+        scores = incrementalSegmentFitness(path, points, settings, vesselName, environment, switches);
+        recalculatedFitness(index,:) = accumulateFitness(scores);
         recalculatedSegmentFitness(index,:) = scores(end,:);
 
         checkpoint.state.recalculatedFitness = recalculatedFitness;
@@ -635,20 +654,38 @@ function results = validateIncremental(sourceFolder, vesselName, selectionType, 
     results.individuals.SegmentFitnessMatches = segmentFitnessMatches;
     results.initialWaypoints = reshape(settings.initialPoints, settings.pointDimension, [])';
     results.environment = environment;
-    if selectionType == "IncWP_Kmeans"
-        results.fitnessNote = "Kmeans aggregate accumulation in the current runner has incompatible " + ...
-            "column counts. Aggregate fitness is NaN; segment fitness is compared for every individual.";
+    if ~isempty(regexpi(char(selectionType),'^IncWP[-_]K\d*[-_]?Means$','once'))
+        results.fitnessNote = "Recalculated fitness averages actual segment scores without an initial zero. " + ...
+            "Archived Kmeans fitness may use the earlier formula; stored values are not modified.";
     else
         results.selectedWaypoints = selectedWaypoints;
         results.numGenerationsPerWaypoint = numGenerations;
     end
-    comparison = ["Full route fitness"; "Final segment fitness"];
+    comparison = ["Route-to-endpoint fitness"; "Last segment fitness"];
     same = [sum(fitnessMatches == 1); sum(segmentFitnessMatches == 1)];
     different = [sum(fitnessMatches == 0); sum(segmentFitnessMatches == 0)];
     unavailable = [sum(isnan(fitnessMatches)); sum(isnan(segmentFitnessMatches))];
     results.fitnessComparison = table(comparison, same, different, unavailable, ...
         'VariableNames', {'Comparison', 'Same', 'Different', 'Unavailable'});
-    save(fullfile(writeFolder, "validationResults.mat"), "results");
+    endpoints = unique(individuals.WaypointIndex);
+    total = zeros(size(endpoints)); routeSame = total; routeDifferent = total; routeUnavailable = total;
+    segmentSame = total; segmentDifferent = total; segmentUnavailable = total;
+    for k = 1:numel(endpoints)
+        rows = individuals.WaypointIndex==endpoints(k);
+        total(k) = sum(rows);
+        routeSame(k) = sum(fitnessMatches(rows)==1);
+        routeDifferent(k) = sum(fitnessMatches(rows)==0);
+        routeUnavailable(k) = sum(isnan(fitnessMatches(rows)));
+        segmentSame(k) = sum(segmentFitnessMatches(rows)==1);
+        segmentDifferent(k) = sum(segmentFitnessMatches(rows)==0);
+        segmentUnavailable(k) = sum(isnan(segmentFitnessMatches(rows)));
+    end
+    results.endpointComparison = table(endpoints,total,routeSame,routeDifferent,routeUnavailable, ...
+        segmentSame,segmentDifferent,segmentUnavailable,'VariableNames', ...
+        {'EndWaypoint','Routes','RouteSame','RouteDifferent','RouteUnavailable', ...
+        'SegmentSame','SegmentDifferent','SegmentUnavailable'});
+    disp(results.endpointComparison);
+    save(fullfile(writeFolder, "validationResultsAllPrefixes.mat"), "results");
 end
 
 function individuals = loadIncrementalIndividuals(folder, settings, approach)
@@ -681,14 +718,14 @@ function individuals = loadIncrementalIndividuals(folder, settings, approach)
             points = zeros(waypointIndex,settings.pointDimension);
             points(end,:) = decisions(individualIndex,:);
             parentIndices = zeros(waypointIndex-2,1);
-            if approach == "IncWP_Kmeans"
+            if ~isempty(regexpi(char(approach),'^IncWP[-_]K\d*[-_]?Means$','once'))
                 mapping = waypointResults{waypointIndex}.mappingOfIndexes;
                 rows = mapping(mapping(:,2) == generationNumber,:);
                 parentIndex = rows(individualIndex,3);
             end
             for previousWaypoint = waypointIndex-1:-1:2
                 previous = waypointResults{previousWaypoint};
-                if approach == "IncWP_Kmeans"
+                if ~isempty(regexpi(char(approach),'^IncWP[-_]K\d*[-_]?Means$','once'))
                     previousDecisions = previous.paretoFrontPopulations.decs;
                 else
                     previousDecisions = previous.finalPopulation.decs;
@@ -696,7 +733,7 @@ function individuals = loadIncrementalIndividuals(folder, settings, approach)
                 end
                 points(previousWaypoint,:) = previousDecisions(parentIndex,:);
                 parentIndices(previousWaypoint-1) = parentIndex;
-                if approach == "IncWP_Kmeans"
+                if ~isempty(regexpi(char(approach),'^IncWP[-_]K\d*[-_]?Means$','once'))
                     row = previous.mappingOfIndexes(:,1) == parentIndex;
                     parentIndex = previous.mappingOfIndexes(row,3);
                 end
@@ -713,99 +750,113 @@ function individuals = loadIncrementalIndividuals(folder, settings, approach)
         'Waypoints', 'ParentIndices', 'StoredFitness', 'StoredSegmentFitness'});
 end
 
-function scores = incrementalSegmentFitness(path, points, settings)
-    % Same segment objectives as incrementalWaypointProblem.CalObj.
-    % Stop each segment at first arrival: the full simulator may continue
-    % beyond the final waypoint, which is outside the incremental objective.
+function scores = incrementalSegmentFitness(path, points, settings, vesselName, environment, switches)
     nominal = reshape(settings.initialPoints, settings.pointDimension, [])';
-    scores = zeros(size(points,1)-1,2);
-    firstSample = 1;
-    for k = 1:size(points,1)-1
-        remaining = path(firstSample:end,:);
-        arrival = find(pdist2(remaining, points(k+1,:)) < settings.R_switch, 1);
+    count = size(points,1)-1;
+    scores = NaN(count,2);
+    for k = 1:count
         scores(k,2) = pdist2(nominal(k,:), points(k+1,:));
-        if isempty(arrival)
-            scores(k,1) = -999999999;
-            firstSample = size(path,1)+1;
+    end
+    firstSample = 1;
+    k = 1;
+    history = [];
+    switched = false(size(path,1),1);
+    switched(switches) = true;
+    for sample = 1:size(path,1)
+        position = path(sample,:);
+        if string(vesselName)=="mariner"
+            position = position + 0.01*environment(2:3,sample)';
+        end
+        distance = pdist2(position,points(k+1,:));
+        if string(vesselName)=="mariner"
+            arrived = distance < settings.R_switch/2 || switched(sample);
         else
-            segment = remaining(1:arrival,:);
-            lengthOfPath = sum(sqrt(sum(diff(segment,1,1).^2,2)));
-            scores(k,1) = -lengthOfPath / pdist2(nominal(k,:), points(k,:));
-            firstSample = firstSample + arrival;
+            arrived = distance < settings.R_switch;
+        end
+        diverged = false;
+        if mod(sample,100)==0
+            if numel(history)>10
+                if string(vesselName)=="mariner"
+                    diverged = all(diff(history(end-10:end))>0);
+                else
+                    diverged = all(history(end-10:end)<distance);
+                end
+            end
+            history(end+1,1) = distance;
+        end
+        if arrived || diverged || sample==size(path,1)
+            reached = arrived && ~diverged;
+            if reached
+                lengthOfPath = 0;
+                for j = firstSample:sample-1
+                    lengthOfPath = lengthOfPath+pdist2(path(j,:),path(j+1,:));
+                end
+                scores(k,1) = -lengthOfPath/pdist2(nominal(k,:),points(k,:));
+            else
+                scores(k,1) = -999999999;
+            end
+            if ~reached || k==count, break; end
+            firstSample = sample+1;
+            history = [];
+            k = k+1;
         end
     end
 end
 
-function fitness = accumulateFitness(scores, approach)
-    if approach == "IncWP_Kmeans"
-        % The current Kmeans runner's accumulation has incompatible widths.
-        % Do not invent an aggregate and present it as the archived formula.
-        fitness = [NaN NaN];
-    else
-        fitness = [mean(scores(:,1)), sum(scores(:,2))];
-    end
+function fitness = accumulateFitness(scores)
+    fitness = [mean(scores(:,1)), sum(scores(:,2))];
 end
 
 
-function [individuals, selectedWaypoints, numGenerations] = loadIncrementalValidationRoutes(folder, settings, originalGenerations, populationSize)
-% Assemble the saved selected prefix with every final-waypoint individual.
-    arguments
-        folder
-        settings
-        originalGenerations = 1000
-        populationSize = 10
-    end
-
-    % Same budget split as runIncWP and getPopulation.
-    maxEvaluation = ceil(populationSize * originalGenerations / ...
-        (settings.numWaypoints * populationSize)) * populationSize;
-    numGenerations = ceil(maxEvaluation / populationSize);
+function [individuals, selectedWaypoints, numGenerations] = loadIncrementalValidationRoutes(folder, settings)
     lastWaypoint = settings.numWaypoints + 1;
     prefix = zeros(settings.numWaypoints, settings.pointDimension);
     selectedIndices = zeros(settings.numWaypoints-1,1);
-
+    allIds = zeros(0,3); allObjectives = zeros(0,2); allSegmentObjectives = zeros(0,2);
+    waypoints = cell(0,1); parents = cell(0,1);
+    generationCounts = zeros(settings.numWaypoints,1);
     for waypointIndex = 2:lastWaypoint
-        decisions = [];
-        objectives = [];
-        segmentObjectives = [];
-        ids = [];
-        for generation = 1:numGenerations
-            filename = fullfile(folder, "WptIdx-" + waypointIndex + ...
-                "-population-g" + generation + ".mat");
-            saved = load(filename, "Population", "objectivesWithoutPrevList");
+        decisions = []; objectives = []; segmentObjectives = []; ids = [];
+        files = dir(fullfile(folder,"WptIdx-"+waypointIndex+"-population-g*.mat"));
+        generations = zeros(numel(files),1);
+        for j = 1:numel(files)
+            token = regexp(files(j).name,'-population-g(\d+)\.mat$','tokens','once');
+            generations(j) = str2double(token{1});
+        end
+        [generations,order] = sort(generations); files = files(order);
+        assert(~isempty(files) && isequal(generations(:)',1:max(generations)), ...
+            'Validation:MissingPopulation','Missing population generations for waypoint %d.',waypointIndex);
+        generationCounts(waypointIndex-1) = numel(files);
+        for j = 1:numel(files)
+            saved = load(fullfile(folder,files(j).name),"Population","objectivesWithoutPrevList");
             generationDecisions = saved.Population.decs;
             count = size(generationDecisions,1);
-            decisions = [decisions; generationDecisions];
-            objectives = [objectives; saved.Population.objs];
-            segmentObjectives = [segmentObjectives; saved.objectivesWithoutPrevList];
-            ids = [ids; repmat([waypointIndex generation],count,1), (1:count)'];
+            decisions = [decisions;generationDecisions];
+            objectives = [objectives;saved.Population.objs];
+            segmentObjectives = [segmentObjectives;saved.objectivesWithoutPrevList];
+            ids = [ids;repmat([waypointIndex generations(j)],count,1),(1:count)'];
         end
-
+        for index = 1:size(decisions,1)
+            waypoints{end+1,1} = [prefix(1:waypointIndex-1,:);decisions(index,:)];
+            parents{end+1,1} = selectedIndices(1:waypointIndex-2);
+        end
+        allIds = [allIds;ids];
+        allObjectives = [allObjectives;objectives];
+        allSegmentObjectives = [allSegmentObjectives;segmentObjectives];
         if waypointIndex < lastWaypoint
-            selected = load(fullfile(folder, "WptIdx-resultsWpt-" + ...
-                waypointIndex + ".mat"), "indexOfBestIteration");
+            selected = load(fullfile(folder,"WptIdx-resultsWpt-"+waypointIndex+".mat"),"indexOfBestIteration");
             index = selected.indexOfBestIteration;
-            assert(isscalar(index) && index >= 1 && index <= size(decisions,1) && ...
-                index == fix(index), 'Invalid saved selection for waypoint %d.', waypointIndex);
-            % The saved index addresses the populations concatenated in generation order.
+            assert(isscalar(index) && index>=1 && index<=size(decisions,1) && index==fix(index), ...
+                'Invalid saved selection for waypoint %d.',waypointIndex);
             prefix(waypointIndex,:) = decisions(index,:);
             selectedIndices(waypointIndex-1) = index;
         end
     end
-
-    % No selection at the last waypoint: retain all generations and rows.
-    count = size(decisions,1);
-    waypoints = cell(count,1);
-    for index = 1:count
-        waypoints{index} = [prefix; decisions(index,:)];
-    end
-    parents = repmat({selectedIndices},count,1);
-    individuals = table(ids(:,1), ids(:,2), ids(:,3), waypoints, parents, ...
-        objectives, segmentObjectives, 'VariableNames', ...
-        {'WaypointIndex', 'GenerationNumber', 'IndividualIndex', 'Waypoints', ...
-        'ParentIndices', 'StoredFitness', 'StoredSegmentFitness'});
-    selectedWaypoints = table((2:lastWaypoint-1)', selectedIndices, prefix(2:end,:), ...
-        'VariableNames', {'WaypointIndex', 'SelectedIndividualIndex', 'Coordinates'});
+    individuals = table(allIds(:,1),allIds(:,2),allIds(:,3),waypoints,parents,allObjectives,allSegmentObjectives, ...
+        'VariableNames',{'WaypointIndex','GenerationNumber','IndividualIndex','Waypoints','ParentIndices','StoredFitness','StoredSegmentFitness'});
+    selectedWaypoints = table((2:lastWaypoint-1)',selectedIndices,prefix(2:end,:), ...
+        'VariableNames',{'WaypointIndex','SelectedIndividualIndex','Coordinates'});
+    numGenerations = table((2:lastWaypoint)',generationCounts,'VariableNames',{'WaypointIndex','Generations'});
 end
 
 
