@@ -24,12 +24,18 @@ function FullpathResultsIntoIncremental(vesselName, onServer, resultsPath, usedS
             end
             fprintf('Preparing waypoint files for %s experiment %d.\n',selectionType,experimentNum);
             if ~usedSave || ~isfile(fullfile(folder,'ObjectivesUnsplit.mat'))
+                fprintf('[FullWP %s #%d] objectives: start\n',char(selectionType),experimentNum);
                 splitOjectivesPerExperiment(vesselName,experimentNum,resultsPath,selectionType);
+                fprintf('[FullWP %s #%d] objectives: done\n',char(selectionType),experimentNum);
             end
             if ~usedSave || ~isfile(fullfile(folder,'ResultsPathTypeUnSplit.mat'))
+                fprintf('[FullWP %s #%d] classification: start\n',char(selectionType),experimentNum);
                 calculateClassPerExperiment(vesselName,experimentNum,resultsPath,selectionType);
+                fprintf('[FullWP %s #%d] classification: done\n',char(selectionType),experimentNum);
             end
+            fprintf('[FullWP %s #%d] waypoint files: start\n',char(selectionType),experimentNum);
             splitPerWaypoint(vesselName,experimentNum,"none",resultsPath,selectionType,usedSave);
+            fprintf('[FullWP %s #%d] waypoint files: done\n',char(selectionType),experimentNum);
         end
     end
 
@@ -57,6 +63,7 @@ function splitOjectivesPerExperiment(vesselName, experimentNum, resultsPath, sel
     distancesFromInitialAllIndividuals = []; 
     subPathDistanceMatrixAllIndividuals = [];
     for gen = 1:numGenerations
+        fprintf('[FullWP objectives] generation %d/%d\n',gen,numGenerations);
         filelocation = fullfile(folder,strrep(generationFiles(gen).name,'-population-','-paths-'));
         load(filelocation, "missingPathLabel", "subPathDistanceMatrix", "timestamps","paths");
         filelocation = fullfile(folder,generationFiles(gen).name);
@@ -90,7 +97,9 @@ function splitOjectivesPerExperiment(vesselName, experimentNum, resultsPath, sel
     if ~exist(fileparts(char(filepath)), 'dir')
         mkdir(fileparts(char(filepath)));
     end
+    fprintf('[FullWP objectives] saving %s\n',filepath);
     save(filepath, "subPathDistanceMatrixAllIndividuals", "distancesFromInitialAllIndividuals", "decsMatrix","consMatrix")
+    fprintf('[FullWP objectives] save complete\n');
 
     
 
@@ -125,6 +134,7 @@ function calculateClassPerExperiment(vesselName, experimentNum, resultsPath, sel
     
 
     if usePython == true
+        fprintf('[FullWP classification] Python import: start\n');
         
         projectRoot = fileparts(which('setupProject.m'));
         pythonScriptPath = fullfile(projectRoot,'analysis');
@@ -133,6 +143,7 @@ function calculateClassPerExperiment(vesselName, experimentNum, resultsPath, sel
         end
         peak_analysis = py.importlib.import_module('calculate_number_of_peaks');
         py.importlib.reload(peak_analysis);  % force reload
+        fprintf('[FullWP classification] Python import: done\n');
 
     else
         peak_analysis = false;
@@ -152,6 +163,7 @@ function calculateClassPerExperiment(vesselName, experimentNum, resultsPath, sel
     timeUsage = 0;
     
     for gen = 1:numGenerations
+        fprintf('[FullWP classification] generation %d/%d\n',gen,numGenerations);
         filelocation = fullfile(folder,strrep(generationFiles(gen).name,'-population-','-paths-'));
         load(filelocation, "missingPathLabel", "subPathDistanceMatrix", "timestamps","paths");
         filelocation = fullfile(folder,generationFiles(gen).name);
@@ -167,6 +179,8 @@ function calculateClassPerExperiment(vesselName, experimentNum, resultsPath, sel
             
 
         for individual = 1:size(Population.decs,1)
+            fprintf('[FullWP classification] generation %d/%d, candidate %d/%d\n', ...
+                gen,numGenerations,individual,size(Population.decs,1));
             individualClassList = [];
             numPeaksList = [];
             
@@ -238,7 +252,9 @@ function calculateClassPerExperiment(vesselName, experimentNum, resultsPath, sel
     if ~exist(fileparts(char(filepathBase)), 'dir')
         mkdir(fileparts(char(filepathBase)));
     end
+    fprintf('[FullWP classification] saving %s\n',filepathBase);
     save(filepathBase,"individualClassMatrix", "numPeaksMatrix", "individualClassMatrixTimeLimited", "numPeaksMatrixTimeLimited", "genAndIndivudalForTimeLimit", "timestamps", "numPeaksMatrixIndividualLimited", "individualClassMatrixIndividualLimited", "genAndIndivudalForIndividualLimited")
+    fprintf('[FullWP classification] save complete\n');
 
     
 end
@@ -295,6 +311,7 @@ function splitPerWaypoint(vesselName,experimentNum, limit, resultsPath, selectio
    
     %for wptIndex = 1:size(individualClassMatrix,2)-1
     for wptIndex = 1:size(individualClassMatrix,2)
+        fprintf('[FullWP waypoints] waypoint %d/%d: start\n',wptIndex,size(individualClassMatrix,2));
         individualClassMatrixWpt = individualClassMatrix(:,wptIndex);
         numPeaksMatrixWpt = reshape(numPeaksMatrix(:,wptIndex),vesselInformation.pointDimension,[]);
 
@@ -358,6 +375,7 @@ function splitPerWaypoint(vesselName,experimentNum, limit, resultsPath, selectio
         if ~usedSave || ~isfile(filepath+".mat")
             save(filepath, "finalPopulation","distancesWpt","subPathDistanceMatrixWpt","individualClassMatrixWpt","numPeaksMatrixWpt", "timestamps")
         end
+        fprintf('[FullWP waypoints] waypoint %d: complete\n',wptIndex);
 
         
     end

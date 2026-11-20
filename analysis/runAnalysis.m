@@ -17,7 +17,7 @@ function analysisPath = runAnalysis(vesselName, dataPath, timeLimitPolicy, usedS
         usedSave = true;
     end
     if nargin < 3
-        timeLimitPolicy = "slowestIncremental";
+        timeLimitPolicy = "averageIncremental";
     end
     timeLimitPolicy = string(validatestring(timeLimitPolicy, ...
         {'perApproach', 'slowestIncremental', 'averageIncremental', 'none'}));
@@ -32,13 +32,24 @@ function analysisPath = runAnalysis(vesselName, dataPath, timeLimitPolicy, usedS
 
     baseResultsPath = analysisVesselFolder(analysisPath, vesselName);
 
+    usedSaved = false; 
+    fprintf('[analysis] FullWP preparation: start\n');
     FullpathResultsIntoIncremental(vesselName, false, dataPath, usedSave);
+    fprintf('[analysis] FullWP preparation: done\n');
+    fprintf('[analysis] Approach paths: start\n');
     calculatePathForEachApproach(vesselName, dataPath, analysisPath, usedSave);
+    fprintf('[analysis] Approach paths: done\n');
+    fprintf('[analysis] Time usage: start\n');
     calculateTimeUsageForEachApproach(vesselName, dataPath, analysisPath, usedSave);
+    fprintf('[analysis] Time usage: done\n');
+    fprintf('[analysis] Raw metrics: start\n');
     extractRawMetrics(vesselName, dataPath, analysisPath, usedSave);
+    fprintf('[analysis] Raw metrics: done\n');
 
     if timeLimitPolicy ~= "none"
+        fprintf('[analysis] Time-limited FullWP: start\n');
         addTimeLimitedFullWP(vesselName, dataPath, analysisPath, timeLimitPolicy, usedSave);
+        fprintf('[analysis] Time-limited FullWP: done\n');
     end
 
     combinedFile = fullfile(baseResultsPath,'combinedResults.mat');
@@ -48,9 +59,13 @@ function analysisPath = runAnalysis(vesselName, dataPath, timeLimitPolicy, usedS
         save(combinedFile,'-struct','combinedResults');
     end
 
+    fprintf('[analysis] Metrics: start\n');
     calculateMetrics(vesselName, dataPath, analysisPath, usedSave);
+    fprintf('[analysis] Metrics: done\n');
     if makePlots
+        fprintf('[analysis] Plots: start\n');
         displayCalculatedMetricsRelevant(vesselName, analysisPath);
+        fprintf('[analysis] Plots: done\n');
     end
 end
 
