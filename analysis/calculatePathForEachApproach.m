@@ -1,6 +1,6 @@
-function calculatePathForEachApproach(vesselName, resultsPath, analysisPath, usedSave)
+function calculatePathForEachApproach(vesselName, resultsPath, analysisPath, reuseSavedResults)
     if nargin < 4
-        usedSave = true;
+        reuseSavedResults = true;
     end
     resultsPath = char(resultsPath);
     analysisPath = char(analysisPath);
@@ -17,14 +17,14 @@ function calculatePathForEachApproach(vesselName, resultsPath, analysisPath, use
         mkdir(baseResultsPath);
     end
 
-    if usedSave && analysisResultStatus(baseResultsPath,'classification')
+    if reuseSavedResults && analysisResultStatus(baseResultsPath,'classification')
         fprintf('Using saved classification results.\n');
         return;
     end
 
     % Classify paths
     display("Currently classifying paths")
-    selectionTypeClassification = calculatePathClassification(vesselName, experimentInfoMap, resultsPath, usedSave);
+    selectionTypeClassification = calculatePathClassification(vesselName, experimentInfoMap, resultsPath, reuseSavedResults);
     values = struct('selectionTypeClassification',selectionTypeClassification, ...
         'experimentInfoMap',experimentInfoMap);
     saveAnalysisResults(baseResultsPath,'classification',values);

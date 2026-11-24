@@ -1,4 +1,4 @@
-function [selectionTypeClassification, distancesIntervall] = calculatePathClassification(vesselName, experimentInfoMap, resultsPath, usedSave)
+function [selectionTypeClassification, distancesIntervall] = calculatePathClassification(vesselName, experimentInfoMap, resultsPath, reuseSavedResults)
     % Input:
     %   vesselName: vessel identifier such as "remus100".
     %   experimentInfoMap: containers.Map from selection type to experiment numbers.
@@ -8,7 +8,7 @@ function [selectionTypeClassification, distancesIntervall] = calculatePathClassi
     %   selectionTypeClassification: selection type -> experiment -> classification data.
     %   distancesIntervall: min/max waypoint-distance range across all experiments.
     if nargin < 4
-        usedSave = true;
+        reuseSavedResults = true;
     end
     resultsPath = char(resultsPath);
 
@@ -37,7 +37,7 @@ function [selectionTypeClassification, distancesIntervall] = calculatePathClassi
         experimentsClassificationMap = containers.Map();
 
         for experimentNumber = experimentList
-            [numPeaksMap, classesMap, distanceMap, ExpDistancesRanges] = calculatePerformancePerSubpath(vesselName, selectionType, experimentNumber, numWaypoints, peak_analysis, resultsPath, usedSave);
+            [numPeaksMap, classesMap, distanceMap, ExpDistancesRanges] = calculatePerformancePerSubpath(vesselName, selectionType, experimentNumber, numWaypoints, peak_analysis, resultsPath, reuseSavedResults);
             experimentsClassificationMap(string(experimentNumber)) = containers.Map({'numberOfPeaks' 'classes', 'distances'},{numPeaksMap, classesMap, distanceMap});
 
             for wptIndex = 2:numWaypoints    
@@ -50,7 +50,7 @@ function [selectionTypeClassification, distancesIntervall] = calculatePathClassi
 
 end
 
-function [numPeaksMap, classesMap, distanceMap, distancesRanges] = calculatePerformancePerSubpath(vesselName, selectionType, experimentNumber, numInitialWaypoints, peak_analysis, resultsPath, usedSave)
+function [numPeaksMap, classesMap, distanceMap, distancesRanges] = calculatePerformancePerSubpath(vesselName, selectionType, experimentNumber, numInitialWaypoints, peak_analysis, resultsPath, reuseSavedResults)
     % Build per-waypoint classification results for one experiment.
     %
     % numPeaksMap: waypoint index -> per-individual peak counts.
@@ -71,7 +71,7 @@ function [numPeaksMap, classesMap, distanceMap, distancesRanges] = calculatePerf
     distanceMap = containers.Map();
     classesCountMatrix = [];
     filepath = append(resultsPath, '/', vesselName,'/', selectionType, "-exNum", string(experimentNumber), "/classificiation.mat");
-    if usedSave && isfile(filepath)
+    if reuseSavedResults && isfile(filepath)
         load(filepath,"numPeaksMap","classesMap", "classesCountMatrix","distanceMap", "distancesRanges");
     end
         % Classify each stored subpath from the saved replay/experiment files.

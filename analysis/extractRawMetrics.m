@@ -1,9 +1,9 @@
-function extractRawMetrics(vesselName, resultsPath, analysisPath, usedSave)
-    if nargin < 4, usedSave = true; end
+function extractRawMetrics(vesselName, resultsPath, analysisPath, reuseSavedResults)
+    if nargin < 4, reuseSavedResults = true; end
 % Combine population, class and time rows for the classified experiments.
     baseResultsPath = analysisVesselFolder(analysisPath, vesselName);
     if ~isfolder(baseResultsPath), mkdir(baseResultsPath); end
-    if usedSave && analysisResultStatus(baseResultsPath,'candidates')
+    if reuseSavedResults && analysisResultStatus(baseResultsPath,'candidates')
         fprintf('Using saved candidates results.\n');
         return;
     end

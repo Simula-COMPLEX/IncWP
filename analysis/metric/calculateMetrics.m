@@ -1,5 +1,5 @@
-function calculateMetrics(vesselName, resultsPath, analysisPath, usedSave)
-    if nargin < 4, usedSave = true; end
+function calculateMetrics(vesselName, resultsPath, analysisPath, reuseSavedResults)
+    if nargin < 4, reuseSavedResults = true; end
     % Input:
     %   vesselName: vessel identifier such as "remus100".
     %   resultsPath: root folder containing experiment result folders.
@@ -19,7 +19,7 @@ function calculateMetrics(vesselName, resultsPath, analysisPath, usedSave)
     inputFile = dir(filelocation);
     inputStamp = [inputFile.datenum, inputFile.bytes];
     finalFile = fullfile(baseResultsPath,'finalResults.mat');
-    if usedSave && isfile(finalFile)
+    if reuseSavedResults && isfile(finalFile)
         fields = who('-file',finalFile);
         if all(ismember({'inputStamp','metricsComplete'},fields))
             saved = load(finalFile,'inputStamp','metricsComplete');

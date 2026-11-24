@@ -1,5 +1,5 @@
-function calculateTimeUsageForEachApproach(vesselName, resultsPath, analysisPath, usedSave)
-    if nargin < 4, usedSave = true; end
+function calculateTimeUsageForEachApproach(vesselName, resultsPath, analysisPath, reuseSavedResults)
+    if nargin < 4, reuseSavedResults = true; end
     % Input:
     %   vesselName: vessel identifier such as "remus100".
     %   resultsPath: root folder containing experiment result folders.
@@ -15,7 +15,7 @@ function calculateTimeUsageForEachApproach(vesselName, resultsPath, analysisPath
         mkdir(baseResultsPath);
     end
 
-    if usedSave && analysisResultStatus(baseResultsPath,'timing')
+    if reuseSavedResults && analysisResultStatus(baseResultsPath,'timing')
         fprintf('Using saved timing results.\n');
         return;
     end

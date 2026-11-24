@@ -1,84 +1,137 @@
-function analysisPath = runAnalysis(vesselName, dataPath, timeLimitPolicy, usedSave, makePlots)
-    % Example: runAnalysis("mariner")
+function analysisPath = runAnalysis(vesselName, dataPath, timeLimitPolicy, reuseSavedResults, makePlots)
+    % Run the complete analysis pipeline for one vessel.
     % vesselName: "mariner", "remus100" or "nspauv".
     % dataPath: experiment root folder; defaults to experimentsData.
-    % timeLimitPolicy: "slowestIncremental" (default), "averageIncremental",
-    % "perApproach" or "none". Use [] for dataPath to keep its default.
-    % Select experiment numbers in loadExperimentsStatus.m for each vessel.
-    % usedSave: true (default) reuses saved analysis results;
-    % false recalculates all analysis results; use after changing calculation code.
-    % makePlots: false (default) skips plotting; true generates the enabled plots.
-    % Returns the analysis output folder. Each call runs the steps below.
+    % timeLimitPolicy: "averageIncremental", "slowestIncremental",
+    %                  "perApproach" or "none".
+    % reuseSavedResults: true reuses analysis results; false recalculates them.
+    % makePlots: true creates plots after calculating metrics.
 
     if nargin < 5
         makePlots = false;
     end
     if nargin < 4
-        usedSave = true;
+        reuseSavedResults = true;
     end
     if nargin < 3
         timeLimitPolicy = "averageIncremental";
     end
+
     timeLimitPolicy = string(validatestring(timeLimitPolicy, ...
         {'perApproach', 'slowestIncremental', 'averageIncremental', 'none'}));
 
+
+    % Paths
+
     projectRoot = fileparts(fileparts(mfilename('fullpath')));
+
     if nargin < 2 || isempty(dataPath)
-        dataPath = fullfile(projectRoot, "experimentsData");
-    else
-        dataPath = char(dataPath);
+        dataPath = fullfile(projectRoot,"experimentsData");
     end
-    analysisPath = fullfile(projectRoot, "analysisResults");
 
-    baseResultsPath = analysisVesselFolder(analysisPath, vesselName);
+    dataPath = char(dataPath);
+    analysisPath = fullfile(projectRoot,"analysisResults");
+    baseResultsPath = analysisVesselFolder(analysisPath,vesselName);
 
-    usedSaved = false; 
-    fprintf('[analysis] FullWP preparation: start\n');
-    FullpathResultsIntoIncremental(vesselName, false, dataPath, usedSave);
-    fprintf('[analysis] FullWP preparation: done\n');
-    fprintf('[analysis] Approach paths: start\n');
-    calculatePathForEachApproach(vesselName, dataPath, analysisPath, usedSave);
-    fprintf('[analysis] Approach paths: done\n');
-    fprintf('[analysis] Time usage: start\n');
-    calculateTimeUsageForEachApproach(vesselName, dataPath, analysisPath, usedSave);
-    fprintf('[analysis] Time usage: done\n');
-    fprintf('[analysis] Raw metrics: start\n');
-    extractRawMetrics(vesselName, dataPath, analysisPath, usedSave);
-    fprintf('[analysis] Raw metrics: done\n');
+
+    % Temporary progress log
+
+    logFolder = fullfile(analysisPath,"logs");
+
+    if ~isfolder(logFolder)
+        mkdir(logFolder);
+    end
+
+    analysisLogFile = fullfile(logFolder, ...
+        "runAnalysis-"+string(vesselName)+".log");
+
+    logHandle = fopen(analysisLogFile,'w');
+    fclose(logHandle);
+
+    writeAnalysisLog(analysisLogFile,'runAnalysis started for %s',vesselName);
+
+
+    % 1. Convert FullWP results into per-waypoint results
+
+    writeAnalysisLog(analysisLogFile,'FullWP preparation: start');
+    FullpathResultsIntoIncremental(vesselName,false,dataPath,reuseSavedResults);
+    writeAnalysisLog(analysisLogFile,'FullWP preparation: done');
+
+
+    % 2. Collect paths for every approach
+
+    writeAnalysisLog(analysisLogFile,'Approach paths: start');
+    calculatePathForEachApproach(vesselName,dataPath,analysisPath,reuseSavedResults);
+    writeAnalysisLog(analysisLogFile,'Approach paths: done');
+
+
+    % 3. Calculate experiment time usage
+
+    writeAnalysisLog(analysisLogFile,'Time usage: start');
+    calculateTimeUsageForEachApproach(vesselName,dataPath,analysisPath,reuseSavedResults);
+    writeAnalysisLog(analysisLogFile,'Time usage: done');
+
+
+    % 4. Extract the raw values used by the metrics
+
+    writeAnalysisLog(analysisLogFile,'Raw metrics: start');
+    extractRawMetrics(vesselName,dataPath,analysisPath,reuseSavedResults);
+    writeAnalysisLog(analysisLogFile,'Raw metrics: done');
+
+
+    % 5. Apply the selected FullWP time limit
 
     if timeLimitPolicy ~= "none"
-        fprintf('[analysis] Time-limited FullWP: start\n');
-        addTimeLimitedFullWP(vesselName, dataPath, analysisPath, timeLimitPolicy, usedSave);
-        fprintf('[analysis] Time-limited FullWP: done\n');
+        writeAnalysisLog(analysisLogFile,'Time-limited FullWP: start');
+
+        addTimeLimitedFullWP( ...
+            vesselName,dataPath,analysisPath,timeLimitPolicy,reuseSavedResults);
+
+        writeAnalysisLog(analysisLogFile,'Time-limited FullWP: done');
     end
 
+
+    % 6. Combine the processed results
+
     combinedFile = fullfile(baseResultsPath,'combinedResults.mat');
-    if ~usedSave || ~isfile(combinedFile)
+
+    if ~reuseSavedResults || ~isfile(combinedFile)
         combinedResults = loadAnalysisResults(baseResultsPath,'candidates', ...
             'IncludeTimeLimited',timeLimitPolicy ~= "none");
+
         save(combinedFile,'-struct','combinedResults');
     end
 
-    fprintf('[analysis] Metrics: start\n');
-    calculateMetrics(vesselName, dataPath, analysisPath, usedSave);
-    fprintf('[analysis] Metrics: done\n');
+
+    % 7. Calculate metrics
+
+    writeAnalysisLog(analysisLogFile,'Metrics: start');
+    calculateMetrics(vesselName,dataPath,analysisPath,reuseSavedResults);
+    writeAnalysisLog(analysisLogFile,'Metrics: done');
+
+
+    % 8. Create plots when requested
+
     if makePlots
-        fprintf('[analysis] Plots: start\n');
-        displayCalculatedMetricsRelevant(vesselName, analysisPath);
-        fprintf('[analysis] Plots: done\n');
+        writeAnalysisLog(analysisLogFile,'Plots: start');
+        displayCalculatedMetricsRelevant(vesselName,analysisPath);
+        writeAnalysisLog(analysisLogFile,'Plots: done');
     end
+
+
+    writeAnalysisLog(analysisLogFile,'runAnalysis completed for %s',vesselName);
 end
 
-function analysisPath = buildAnalysisPath(projectRoot, dataPath)
-    dataPath = char(dataPath);
-    projectRoot = char(projectRoot);
 
-    projectPrefix = [projectRoot filesep];
-    if startsWith(dataPath, projectPrefix)
-        relativeDataPath = extractAfter(string(dataPath), strlength(projectPrefix));
-        analysisPath = fullfile(projectRoot, "analysisResults", char(relativeDataPath));
-    else
-        [~, dataFolderName] = fileparts(dataPath);
-        analysisPath = fullfile(projectRoot, "analysisResults", dataFolderName);
-    end
+function writeAnalysisLog(logFile,formatSpec,varargin)
+    logHandle = fopen(logFile,'a');
+
+    timestamp = char(datetime('now','TimeZone','UTC', ...
+        'Format','yyyy-MM-dd HH:mm:ss.SSS'));
+
+    fprintf(logHandle,'[%s UTC] ',timestamp);
+    fprintf(logHandle,formatSpec,varargin{:});
+    fprintf(logHandle,'\n');
+
+    fclose(logHandle);
 end

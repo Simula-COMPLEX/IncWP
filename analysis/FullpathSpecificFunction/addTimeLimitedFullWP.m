@@ -1,11 +1,11 @@
-function report = addTimeLimitedFullWP(vesselName, resultsPath, analysisPath, policy, usedSave)
+function report = addTimeLimitedFullWP(vesselName, resultsPath, analysisPath, policy, reuseSavedResults)
 % Add derived FullWP views without changing source files or unrestricted views.
 % One shared cutoff per experiment by default; optional mean or per-approach cutoffs.
-    if nargin < 5, usedSave = true; end
+    if nargin < 5, reuseSavedResults = true; end
     if nargin < 4, policy = "slowestIncremental"; end
     policy = string(validatestring(policy,{'perApproach','slowestIncremental','averageIncremental'}));
     base = analysisVesselFolder(analysisPath, vesselName);
-    if usedSave && analysisResultStatus(base,'timeLimited')
+    if reuseSavedResults && analysisResultStatus(base,'timeLimited')
         saved = loadAnalysisResults(base,'timeLimited','Variables','timeLimitReport');
         report = saved.timeLimitReport;
         fprintf('Using saved time-limited results.\n');
