@@ -3,16 +3,16 @@ function experimentInfoMap = loadExperimentsStatus(vesselName)
     experimentInfoMap = containers.Map('KeyType','char','ValueType','any');
     switch string(vesselName)
         case "remus100"
-            experimentInfoMap("IncWP_KP") = 1:30;
-            experimentInfoMap("IncWP_Rnd") = 1:30;
-            experimentInfoMap("RandomSearch") = 1:30;
-            experimentInfoMap("IncWP_Unst") = 1:30;
-            experimentInfoMap("IncWP_Prox") = 1:30;
+            experimentInfoMap("IncWP_KP") =1;
+            experimentInfoMap("IncWP_Rnd") = [];
+            experimentInfoMap("RandomSearch") = [];
+            experimentInfoMap("IncWP_Unst") = [];
+            experimentInfoMap("IncWP_Prox") = [];
             experimentInfoMap("IncWP_K2Means") = [];
-            experimentInfoMap("IncWP_K3Means") = 1:30;
+            experimentInfoMap("IncWP_K3Means") = [];
             experimentInfoMap("IncWP_K5Means") = [];
-            experimentInfoMap("FullWP10") = 1:5;
-            experimentInfoMap("FullWP50") = 1:5;
+            experimentInfoMap("FullWP10") = 1:2;
+            experimentInfoMap("FullWP50") = [];
             %experimentInfoMap("FullWP100") = [];
             experimentInfoMap("FullWP10_TimeCutoff") = experimentInfoMap("FullWP10");
             experimentInfoMap("FullWP50_TimeCutoff") = experimentInfoMap("FullWP50");
