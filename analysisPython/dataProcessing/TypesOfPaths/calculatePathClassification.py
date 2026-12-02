@@ -1,13 +1,13 @@
 import numpy as np
 
 from .calculateNumberOfPeaks import calculateNumberOfPeaks
-from ...resultFiles.loadExportedExperiment import loadExportedExperiment
+from ...resultFiles.loadExperimentResults import loadExperimentResults
 
 
 def calculatePathClassification(
     vesselName,
     experimentInfoMap,
-    exportPath,
+    resultsPath,
 ):
     selectionTypeClassification = {}
     distancesIntervall = None
@@ -19,8 +19,8 @@ def calculatePathClassification(
         experimentsClassification = {}
 
         for experimentNumber in experimentNumbers:
-            experiment = loadExportedExperiment(
-                exportPath,
+            experiment = loadExperimentResults(
+                resultsPath,
                 vesselName,
                 selectionType,
                 experimentNumber,

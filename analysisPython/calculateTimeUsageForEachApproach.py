@@ -3,13 +3,13 @@ from pathlib import Path
 import numpy as np
 
 from .resultFiles.loadAnalysisResults import loadAnalysisResults
-from .resultFiles.loadExportedExperiment import loadExportedExperiment
+from .resultFiles.loadExperimentResults import loadExperimentResults
 from .resultFiles.saveAnalysisResults import saveAnalysisResults
 
 
 def calculateTimeUsageForEachApproach(
     vesselName,
-    exportPath,
+    resultsPath,
     analysisPath,
     reuseSavedResults=True,
 ):
@@ -30,8 +30,8 @@ def calculateTimeUsageForEachApproach(
         experiments = {}
 
         for experimentNumber in experimentNumbers:
-            experiment = loadExportedExperiment(
-                exportPath,
+            experiment = loadExperimentResults(
+                resultsPath,
                 vesselName,
                 approach,
                 experimentNumber,

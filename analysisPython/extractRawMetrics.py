@@ -4,13 +4,13 @@ import numpy as np
 
 from .loadExperimentsStatus import loadExperimentsStatus
 from .resultFiles.loadAnalysisResults import loadAnalysisResults
-from .resultFiles.loadExportedExperiment import loadExportedExperiment
+from .resultFiles.loadExperimentResults import loadExperimentResults
 from .resultFiles.saveAnalysisResults import saveAnalysisResults
 
 
 def extractRawMetrics(
     vesselName,
-    exportPath,
+    resultsPath,
     analysisPath,
     reuseSavedResults=True,
 ):
@@ -40,8 +40,8 @@ def extractRawMetrics(
         waypoints = {}
 
         for experimentNumber in experimentNumbers:
-            experiment = loadExportedExperiment(
-                exportPath,
+            experiment = loadExperimentResults(
+                resultsPath,
                 vesselName,
                 approach,
                 experimentNumber,

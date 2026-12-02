@@ -2,9 +2,6 @@ import argparse
 import logging
 from pathlib import Path
 
-from .FullpathSpecificFunction.FullpathResultsIntoIncremental import (
-    FullpathResultsIntoIncremental,
-)
 from .FullpathSpecificFunction.addTimeLimitedFullWP import addTimeLimitedFullWP
 from .calculatePathForEachApproach import calculatePathForEachApproach
 from .calculateTimeUsageForEachApproach import calculateTimeUsageForEachApproach
@@ -15,7 +12,7 @@ from .resultFiles.combineAnalysisResults import combineAnalysisResults
 
 def runAnalysis(
     vesselName,
-    exportPath,
+    resultsPath,
     analysisPath,
     timeLimitPolicy="averageIncremental",
     reuseSavedResults=True,
@@ -33,18 +30,10 @@ def runAnalysis(
 
     logging.info("runAnalysis started for %s", vesselName)
 
-    logging.info("FullWP preparation: start")
-    FullpathResultsIntoIncremental(
-        vesselName,
-        exportPath,
-        reuseSavedResults,
-    )
-    logging.info("FullWP preparation: done")
-
     logging.info("Approach paths: start")
     calculatePathForEachApproach(
         vesselName,
-        exportPath,
+        resultsPath,
         analysisPath,
         reuseSavedResults,
     )
@@ -53,7 +42,7 @@ def runAnalysis(
     logging.info("Time usage: start")
     calculateTimeUsageForEachApproach(
         vesselName,
-        exportPath,
+        resultsPath,
         analysisPath,
         reuseSavedResults,
     )
@@ -62,7 +51,7 @@ def runAnalysis(
     logging.info("Raw metrics: start")
     extractRawMetrics(
         vesselName,
-        exportPath,
+        resultsPath,
         analysisPath,
         reuseSavedResults,
     )
@@ -72,7 +61,7 @@ def runAnalysis(
         logging.info("Time-limited FullWP: start")
         addTimeLimitedFullWP(
             vesselName,
-            exportPath,
+            resultsPath,
             analysisPath,
             timeLimitPolicy,
             reuseSavedResults,
@@ -113,9 +102,9 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("vesselName")
     parser.add_argument(
-        "exportPath",
+        "resultsPath",
         nargs="?",
-        default=projectRoot / "analysisData",
+        default=projectRoot / "experimentsData",
     )
     parser.add_argument(
         "analysisPath",
@@ -143,7 +132,7 @@ def main():
 
     runAnalysis(
         arguments.vesselName,
-        arguments.exportPath,
+        arguments.resultsPath,
         arguments.analysisPath,
         arguments.time_limit_policy,
         arguments.reuse_saved_results,

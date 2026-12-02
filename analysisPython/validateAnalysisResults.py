@@ -2,12 +2,12 @@ import argparse
 from itertools import combinations
 from pathlib import Path
 
-import h5py
 import numpy as np
 from scipy.stats import PermutationMethod, mannwhitneyu
 
 from .loadExperimentsStatus import loadExperimentsStatus
 from .resultFiles.loadAnalysisResults import loadAnalysisResults
+from .resultFiles.loadExperimentResults import loadExperimentResults
 
 
 class ValidationReport:
@@ -48,15 +48,15 @@ def section(title, messages):
 
 def validateAnalysisResults(
     vesselName,
-    exportPath,
+    resultsPath,
     analysisPath,
     requirePlots=True,
 ):
-    exportPath = Path(exportPath)
+    resultsPath = Path(resultsPath)
     analysisPath = Path(analysisPath)
     report = ValidationReport()
 
-    validateInputFiles(vesselName, exportPath, report)
+    validateInputFiles(vesselName, resultsPath, report)
 
     try:
         combined = loadAnalysisResults(
@@ -101,7 +101,7 @@ def validateAnalysisResults(
     return finishReport(report, analysisPath, vesselName)
 
 
-def validateInputFiles(vesselName, exportPath, report):
+def validateInputFiles(vesselName, resultsPath, report):
     selected = loadExperimentsStatus(vesselName)
     checked = 0
 
@@ -110,72 +110,61 @@ def validateInputFiles(vesselName, exportPath, report):
             continue
 
         for experimentNumber in experimentNumbers:
-            filename = (
-                exportPath
+            folder = (
+                resultsPath
                 / vesselName
-                / approach
-                / f"experiment-{experimentNumber}.h5"
+                / f"{approach}-exNum{experimentNumber}"
             )
 
-            if not filename.is_file():
-                report.failed.append(f"Missing Python input: {filename}")
+            if not folder.is_dir():
+                report.failed.append(f"Missing experiment input: {folder}")
                 continue
 
             checked += 1
-            validateInputFile(filename, approach, experimentNumber, report)
+            validateInputFile(
+                resultsPath,
+                vesselName,
+                approach,
+                experimentNumber,
+                report,
+            )
 
-    report.check(checked > 0, f"Checked {checked} Python input files")
+    report.check(checked > 0, f"Checked {checked} experiment folders")
 
 
-def validateInputFile(filename, approach, experimentNumber, report):
+def validateInputFile(
+    resultsPath,
+    vesselName,
+    approach,
+    experimentNumber,
+    report,
+):
     label = f"{approach} experiment {experimentNumber}"
 
     try:
-        with h5py.File(filename, "r") as source:
-            pythonWaypoints = bool(
-                source.attrs.get("pythonProcessedWaypoints", False)
-            )
-            hasMetadata = (
-                "pointDimension" in source.attrs
-                and "numWaypoints" in source.attrs
-                and "referenceWaypoints" in source
-            )
-            report.check(hasMetadata, f"{label}: input metadata is complete")
+        experiment = loadExperimentResults(
+            resultsPath,
+            vesselName,
+            approach,
+            experimentNumber,
+        )
+    except (OSError, KeyError, ValueError) as error:
+        report.failed.append(f"Cannot read {label}: {error}")
+        return
 
-            if "waypoints" not in source:
-                report.failed.append(
-                    f"{label}: no processed waypoint arrays in {filename}"
-                )
-                return
+    expected = set(range(2, experiment["numWaypoints"] + 2))
+    actual = set(experiment["waypoints"])
+    report.check(actual == expected, f"{label}: contains every expected waypoint")
 
-            expected = set(
-                range(
-                    2,
-                    int(
-                        np.asarray(source.attrs["numWaypoints"])
-                        .reshape(-1)[0]
-                    )
-                    + 2,
-                )
-            )
-            actual = {int(name) for name in source["waypoints"]}
-            report.check(
-                actual == expected,
-                f"{label}: contains every expected waypoint",
-            )
-
-            for waypointName, waypoint in source["waypoints"].items():
-                validateWaypointInput(
-                    waypoint,
-                    f"{label}, waypoint {waypointName}",
-                    pythonWaypoints,
-                    report,
-                )
-    except OSError as error:
-        report.failed.append(f"Cannot read {filename}: {error}")
+    for waypointName, waypoint in experiment["waypoints"].items():
+        validateWaypointInput(
+            waypoint,
+            f"{label}, waypoint {waypointName}",
+            report,
+        )
 
 
-def validateWaypointInput(waypoint, label, pythonWaypoints, report):
+def validateWaypointInput(waypoint, label, report):
     required = {
         "decisions",
         "objectives",
@@ -187,11 +176,10 @@ def validateWaypointInput(waypoint, label, pythonWaypoints, report):
         report.failed.append(f"{label}: missing arrays {', '.join(missing)}")
         return
 
-    candidateAxis = 0 if pythonWaypoints else -1
-    candidates = waypoint["decisions"].shape[candidateAxis]
-    objectives = waypoint["objectives"].shape[candidateAxis]
-    constraints = waypoint["constraints"].shape[candidateAxis]
-    timestamps = np.asarray(waypoint["timestamps"][:]).size
+    candidates = waypoint["decisions"].shape[0]
+    objectives = waypoint["objectives"].shape[0]
+    constraints = waypoint["constraints"].shape[0]
+    timestamps = np.asarray(waypoint["timestamps"]).size
 
     report.check(
         candidates == objectives == constraints == timestamps,
@@ -204,14 +192,10 @@ def validateWaypointInput(waypoint, label, pythonWaypoints, report):
             f"{label}: classifications align with candidates",
         )
 
-    if "angleOffsets" in waypoint:
-        offsets = np.asarray(waypoint["angleOffsets"][:]).reshape(-1)
-        validOffsets = (
-            len(offsets) == candidates + 1
-            and offsets[0] == 0
-            and np.all(np.diff(offsets) >= 0)
-        )
-        report.check(validOffsets, f"{label}: angle offsets are valid")
+    report.check(
+        waypoint["numberOfPeaks"].shape[0] == candidates,
+        f"{label}: peak counts align with candidates",
+    )
 
 
 def validateApproaches(vesselName, combined, report):
@@ -582,9 +566,9 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("vesselName")
     parser.add_argument(
-        "exportPath",
+        "resultsPath",
         nargs="?",
-        default=projectRoot / "analysisData",
+        default=projectRoot / "experimentsData",
     )
     parser.add_argument(
         "analysisPath",
@@ -596,7 +580,7 @@ def main():
 
     valid = validateAnalysisResults(
         arguments.vesselName,
-        arguments.exportPath,
+        arguments.resultsPath,
         arguments.analysisPath,
         requirePlots=not arguments.without_plots,
     )

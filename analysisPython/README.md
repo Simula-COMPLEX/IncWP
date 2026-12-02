@@ -1,10 +1,8 @@
 # Python analysis
 
-The experiment results are stored as MATLAB objects. The workflow first
-copies the selected raw values into HDF5 files and then runs the analysis in
-Python.
-
-The source experiment files are not changed.
+The Python analysis reads the existing MATLAB experiment files directly.
+It does not create a second copy of the experiment data and does not change
+the source files.
 
 ## Run from the beginning
 
@@ -16,15 +14,30 @@ Run every command from the repository root:
 
 ### 1. Select the experiments
 
-Keep the selections in these two files identical:
+Edit the experiment selection in:
 
 ```text
 analysis/loadExperimentsStatus.m
-analysisPython/loadExperimentsStatus.py
 ```
 
 Every approach remains listed. Use an empty list for an approach that should
-not currently be analysed.
+not currently be analysed. Then update the Python selection automatically:
+
+```bash
+python3 -m analysisPython.syncExperimentSelection
+```
+
+This regenerates:
+
+```text
+analysisPython/loadExperimentsStatus.py
+```
+
+To check the selections without changing a file:
+
+```bash
+python3 -m analysisPython.syncExperimentSelection --check
+```
 
 ### 2. Create the Python environment
 
@@ -45,34 +58,9 @@ cd /Users/karolinen/Documents/MATLAB/WPgen-extended
 source .venv-analysis/bin/activate
 ```
 
-### 3. Convert the selected MATLAB results
+### 3. Run the Python analysis
 
-Open MATLAB and run:
-
-```matlab
-cd("/Users/karolinen/Documents/MATLAB/WPgen-extended")
-setupProject
-addpath(fullfile(pwd,"analysisPython"))
-
-exportAnalysisData( ...
-    "remus100", ...
-    fullfile(pwd,"experimentsData"), ...
-    fullfile(pwd,"analysisData"));
-```
-
-This creates one file per selected experiment:
-
-```text
-analysisData/<vessel>/<approach>/experiment-<number>.h5
-```
-
-The conversion copies raw decisions, objectives, constraints, timestamps,
-paths and angles. It does not calculate metrics or plots. It can be skipped
-when the selected experiments and their source results have not changed.
-
-### 4. Run the Python analysis
-
-After a new conversion, recalculate everything and create the plots:
+Recalculate everything and create the plots:
 
 ```bash
 cd /Users/karolinen/Documents/MATLAB/WPgen-extended
@@ -87,7 +75,7 @@ To reuse existing processed results and only run what is missing:
 python -m analysisPython.runAnalysis remus100 --make-plots
 ```
 
-### 5. Validate the results
+### 4. Validate the results
 
 ```bash
 python -m analysisPython.validateAnalysisResults remus100
@@ -103,7 +91,7 @@ RESULT: PASS WITH LIMITATIONS
 limitations explain comparisons that cannot be exact, such as the random
 10,000-point hypervolume approximation and pixel-level figure comparison.
 
-### 6. Find the outputs
+### 5. Find the outputs
 
 All Python results are under:
 
@@ -124,8 +112,8 @@ analysisPythonResults/logs/runAnalysis-remus100.log
 
 ## Other vessels
 
-Use the same steps and replace `remus100` with `nspauv` or `mariner` in both
-the MATLAB export and Python commands.
+Use the same steps and replace `remus100` with `nspauv` or `mariner` in the
+Python commands.
 
 ## Calculated metrics
 
@@ -144,9 +132,14 @@ Unique-point, cluster and crowding metrics are saved in the calculated metric
 data. Their MATLAB plotting calls are currently disabled, so Python does not
 create additional plots for them.
 
-## HDF5 input files
+## Input files
 
-MATLAB results contain objects such as `SOLUTION` and `containers.Map` that
-Python cannot reliably read directly. The HDF5 files in `analysisData` are a
-Python-readable compatibility copy. They are generated data, not source code,
-and should not be committed to Git.
+The input is read directly from:
+
+```text
+experimentsData/<vessel>/<approach>-exNum<number>/
+```
+
+FullWP analysis uses the prepared `ObjectivesUnsplit.mat`,
+`ResultsPathTypeUnSplit.mat`, and `WptIdx-resultsWpt-*` files. Incremental
+analysis reads the saved population, path, and individual result files.

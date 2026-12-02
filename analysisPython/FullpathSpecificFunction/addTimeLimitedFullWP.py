@@ -3,13 +3,13 @@ from pathlib import Path
 
 from ..loadExperimentsStatus import loadExperimentsStatus
 from ..resultFiles.loadAnalysisResults import loadAnalysisResults
-from ..resultFiles.loadExportedExperiment import loadExportedExperiment
+from ..resultFiles.loadExperimentResults import loadExperimentResults
 from ..resultFiles.saveAnalysisResults import saveAnalysisResults
 
 
 def addTimeLimitedFullWP(
     vesselName,
-    exportPath,
+    resultsPath,
     analysisPath,
     policy="slowestIncremental",
     reuseSavedResults=True,
@@ -109,7 +109,7 @@ def addTimeLimitedFullWP(
 
                 budgets = [
                     incrementalRuntime(
-                        exportPath,
+                        resultsPath,
                         vesselName,
                         source,
                         number,
@@ -183,9 +183,9 @@ def addTimeLimitedFullWP(
     return limited["timeLimitReport"]
 
 
-def incrementalRuntime(exportPath, vesselName, approach, number, timestamps):
-    experiment = loadExportedExperiment(
-        exportPath,
+def incrementalRuntime(resultsPath, vesselName, approach, number, timestamps):
+    experiment = loadExperimentResults(
+        resultsPath,
         vesselName,
         approach,
         number,

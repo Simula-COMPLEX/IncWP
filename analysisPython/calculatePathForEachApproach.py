@@ -9,7 +9,7 @@ from .resultFiles.saveAnalysisResults import saveAnalysisResults
 
 def calculatePathForEachApproach(
     vesselName,
-    exportPath,
+    resultsPath,
     analysisPath,
     reuseSavedResults=True,
 ):
@@ -29,7 +29,7 @@ def calculatePathForEachApproach(
         calculatePathClassification(
             vesselName,
             experimentInfoMap,
-            exportPath,
+            resultsPath,
         )
     )
 
