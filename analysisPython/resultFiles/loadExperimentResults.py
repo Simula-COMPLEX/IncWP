@@ -1,3 +1,4 @@
+import pickle
 import re
 from functools import cache
 from pathlib import Path
@@ -11,7 +12,27 @@ from ..dataProcessing.TypesOfPaths.calculateNumberOfPeaks import (
 
 
 @cache
-def loadExperimentResults(resultsPath, vesselName, approach, experimentNumber):
+def loadExperimentResults(
+    resultsPath,
+    vesselName,
+    approach,
+    experimentNumber,
+    analysisPath=None,
+    overwrite=False,
+):
+    savedFile = None
+    if analysisPath is not None:
+        savedFile = (
+            Path(analysisPath)
+            / vesselName
+            / "preprocessed"
+            / approach
+            / f"experiment-{experimentNumber}.pkl"
+        )
+        if savedFile.is_file() and not overwrite:
+            with savedFile.open("rb") as source:
+                return pickle.load(source)
+
     folder = (
         Path(resultsPath)
         / vesselName
@@ -40,7 +61,22 @@ def loadExperimentResults(resultsPath, vesselName, approach, experimentNumber):
     if approach.startswith("FullWP"):
         experiment["waypoints"] = loadFullWP(folder, referenceWaypoints)
     else:
-        experiment["waypoints"] = loadIncremental(folder, referenceWaypoints)
+        experiment["waypoints"] = loadIncremental(
+            folder,
+            referenceWaypoints,
+            approach,
+        )
+
+    if savedFile is not None:
+        savedFile.parent.mkdir(parents=True, exist_ok=True)
+        temporary = savedFile.with_suffix(".pkl.tmp")
+        with temporary.open("wb") as destination:
+            pickle.dump(
+                experiment,
+                destination,
+                protocol=pickle.HIGHEST_PROTOCOL,
+            )
+        temporary.replace(savedFile)
 
     return experiment
 
@@ -129,8 +165,10 @@ def loadFullWP(folder, referenceWaypoints):
     return waypoints
 
 
-def loadIncremental(folder, referenceWaypoints):
+def loadIncremental(folder, referenceWaypoints, approach):
     waypoints = {}
+    kmeans = re.match(r"^IncWP_K\d+Means$", approach) is not None
+    previousHistories = None
 
     for waypoint in range(2, len(referenceWaypoints) + 2):
         populationFiles = generationFiles(folder, waypoint)
@@ -151,12 +189,25 @@ def loadIncremental(folder, referenceWaypoints):
 
         rawObjectives = np.concatenate(rawObjectives, axis=0)
         missing = np.concatenate(missingFlags)
-        prepared = readMat(
-            folder / f"WptIdx-resultsWpt-{waypoint}.mat",
-            "prevWptObjectiveScores",
-        )
-        previous = matrix(prepared["prevWptObjectiveScores"])
-        objectives = incrementalObjectives(rawObjectives, previous, waypoint)
+        resultFile = folder / f"WptIdx-resultsWpt-{waypoint}.mat"
+        if kmeans:
+            prepared = readMat(resultFile, "mappingOfIndexes")
+            mapping = matrix(prepared["mappingOfIndexes"])
+            histories = kmeansHistories(
+                rawObjectives,
+                mapping,
+                previousHistories,
+            )
+            objectives = historyObjectives(histories, rawObjectives)
+            previousHistories = histories
+        else:
+            prepared = readMat(resultFile, "prevWptObjectiveScores")
+            previous = matrix(prepared["prevWptObjectiveScores"])
+            objectives = incrementalObjectives(
+                rawObjectives,
+                previous,
+                waypoint,
+            )
         decisions, peaks, classes = readCandidates(
             folder,
             waypoint,
@@ -179,6 +230,29 @@ def loadIncremental(folder, referenceWaypoints):
         }
 
     return waypoints
+
+
+def kmeansHistories(current, mapping, previous):
+    if previous is None:
+        return current[:, None, :]
+
+    parents = mapping[:, 2].astype(int) - 1
+    return np.concatenate(
+        [previous[parents], current[:, None, :]],
+        axis=1,
+    )
+
+
+def historyObjectives(histories, current):
+    objectives = np.column_stack(
+        [
+            np.mean(histories[:, :, 0], axis=1),
+            np.mean(histories[:, :, 1], axis=1),
+        ]
+    )
+    missing = np.abs(current[:, 0]) >= 999999999
+    objectives[missing, 0] = -999999999
+    return objectives
 
 
 def readCandidates(folder, waypoint, count, pointDimension):

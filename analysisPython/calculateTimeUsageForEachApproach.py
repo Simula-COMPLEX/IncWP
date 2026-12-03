@@ -4,7 +4,10 @@ import numpy as np
 
 from .resultFiles.loadAnalysisResults import loadAnalysisResults
 from .resultFiles.loadExperimentResults import loadExperimentResults
-from .resultFiles.saveAnalysisResults import saveAnalysisResults
+from .resultFiles.saveAnalysisResults import (
+    saveAnalysisResults,
+    saveApproachResults,
+)
 
 
 def calculateTimeUsageForEachApproach(
@@ -35,6 +38,8 @@ def calculateTimeUsageForEachApproach(
                 vesselName,
                 approach,
                 experimentNumber,
+                analysisPath,
+                not reuseSavedResults,
             )
 
             if approach.startswith("FullWP"):
@@ -49,6 +54,17 @@ def calculateTimeUsageForEachApproach(
                 }
 
         selectionTypeTimeStamps[approach] = experiments
+        saveApproachResults(
+            analysisPath,
+            vesselName,
+            approach,
+            "timing",
+            {
+                "experiments": experiments,
+                "experimentNumbers": sorted(experiments),
+                "complete": True,
+            },
+        )
 
     values = {
         "selectionTypeTimeStamps": selectionTypeTimeStamps,

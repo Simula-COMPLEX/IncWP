@@ -56,7 +56,7 @@ def validateAnalysisResults(
     analysisPath = Path(analysisPath)
     report = ValidationReport()
 
-    validateInputFiles(vesselName, resultsPath, report)
+    validateInputFiles(vesselName, resultsPath, analysisPath, report)
 
     try:
         combined = loadAnalysisResults(
@@ -101,7 +101,7 @@ def validateAnalysisResults(
     return finishReport(report, analysisPath, vesselName)
 
 
-def validateInputFiles(vesselName, resultsPath, report):
+def validateInputFiles(vesselName, resultsPath, analysisPath, report):
     selected = loadExperimentsStatus(vesselName)
     checked = 0
 
@@ -126,6 +126,7 @@ def validateInputFiles(vesselName, resultsPath, report):
                 vesselName,
                 approach,
                 experimentNumber,
+                analysisPath,
                 report,
             )
 
@@ -137,6 +138,7 @@ def validateInputFile(
     vesselName,
     approach,
     experimentNumber,
+    analysisPath,
     report,
 ):
     label = f"{approach} experiment {experimentNumber}"
@@ -147,6 +149,8 @@ def validateInputFile(
             vesselName,
             approach,
             experimentNumber,
+            analysisPath,
+            False,
         )
     except (OSError, KeyError, ValueError) as error:
         report.failed.append(f"Cannot read {label}: {error}")

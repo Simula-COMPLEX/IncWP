@@ -1,3 +1,5 @@
+import logging
+
 import numpy as np
 
 from .calculateNumberOfPeaks import calculateNumberOfPeaks
@@ -8,22 +10,35 @@ def calculatePathClassification(
     vesselName,
     experimentInfoMap,
     resultsPath,
+    analysisPath,
+    overwrite=False,
+    selectionTypeClassification=None,
+    distancesIntervall=None,
+    saveCheckpoint=None,
 ):
-    selectionTypeClassification = {}
-    distancesIntervall = None
+    if selectionTypeClassification is None:
+        selectionTypeClassification = {}
 
     for selectionType, experimentNumbers in experimentInfoMap.items():
         if selectionType.endswith("_TimeCutoff"):
             continue
 
-        experimentsClassification = {}
+        experimentsClassification = selectionTypeClassification.setdefault(
+            selectionType,
+            {},
+        )
 
         for experimentNumber in experimentNumbers:
+            if experimentNumber in experimentsClassification:
+                continue
+
             experiment = loadExperimentResults(
                 resultsPath,
                 vesselName,
                 selectionType,
                 experimentNumber,
+                analysisPath,
+                overwrite,
             )
 
             classification, experimentRanges = calculatePerformancePerSubpath(
@@ -41,7 +56,17 @@ def calculatePathClassification(
                     distancesIntervall[:, 1], experimentRanges[:, 1]
                 )
 
-        selectionTypeClassification[selectionType] = experimentsClassification
+            logging.info(
+                "Approach paths: %s experiment %d complete",
+                selectionType,
+                experimentNumber,
+            )
+            if saveCheckpoint is not None:
+                saveCheckpoint(
+                    selectionTypeClassification,
+                    distancesIntervall,
+                    selectionType,
+                )
 
     return selectionTypeClassification, distancesIntervall
 

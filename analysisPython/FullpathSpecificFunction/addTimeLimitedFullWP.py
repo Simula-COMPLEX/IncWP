@@ -114,6 +114,8 @@ def addTimeLimitedFullWP(
                         source,
                         number,
                         timing["selectionTypeTimeStamps"],
+                        analysisPath,
+                        not reuseSavedResults,
                     )
                     for source in sources
                 ]
@@ -183,12 +185,22 @@ def addTimeLimitedFullWP(
     return limited["timeLimitReport"]
 
 
-def incrementalRuntime(resultsPath, vesselName, approach, number, timestamps):
+def incrementalRuntime(
+    resultsPath,
+    vesselName,
+    approach,
+    number,
+    timestamps,
+    analysisPath,
+    overwrite,
+):
     experiment = loadExperimentResults(
         resultsPath,
         vesselName,
         approach,
         number,
+        analysisPath,
+        overwrite,
     )
 
     if "fullSearchTime" in experiment:

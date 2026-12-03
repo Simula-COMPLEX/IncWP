@@ -29,6 +29,7 @@ def runAnalysis(
     )
 
     logging.info("runAnalysis started for %s", vesselName)
+    logging.info("Overwrite saved results: %s", not reuseSavedResults)
 
     logging.info("Approach paths: start")
     calculatePathForEachApproach(
@@ -123,9 +124,16 @@ def main():
     )
     parser.set_defaults(reuse_saved_results=True)
     parser.add_argument(
+        "--overwrite",
+        dest="reuse_saved_results",
+        action="store_false",
+        help="replace saved experiment, approach and combined results",
+    )
+    parser.add_argument(
         "--recalculate",
         dest="reuse_saved_results",
         action="store_false",
+        help="alias for --overwrite",
     )
     parser.add_argument("--make-plots", action="store_true")
     arguments = parser.parse_args()

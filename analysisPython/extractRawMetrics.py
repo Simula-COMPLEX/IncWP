@@ -5,7 +5,10 @@ import numpy as np
 from .loadExperimentsStatus import loadExperimentsStatus
 from .resultFiles.loadAnalysisResults import loadAnalysisResults
 from .resultFiles.loadExperimentResults import loadExperimentResults
-from .resultFiles.saveAnalysisResults import saveAnalysisResults
+from .resultFiles.saveAnalysisResults import (
+    saveAnalysisResults,
+    saveApproachResults,
+)
 
 
 def extractRawMetrics(
@@ -45,6 +48,8 @@ def extractRawMetrics(
                 vesselName,
                 approach,
                 experimentNumber,
+                analysisPath,
+                not reuseSavedResults,
             )
             classified = selectionTypeClassification[approach][experimentNumber]
 
@@ -77,6 +82,17 @@ def extractRawMetrics(
                 }
 
         approachSortedInfoMap[approach] = waypoints
+        saveApproachResults(
+            analysisPath,
+            vesselName,
+            approach,
+            "candidates",
+            {
+                "waypoints": waypoints,
+                "experimentNumbers": list(experimentNumbers),
+                "complete": True,
+            },
+        )
 
     values = {
         "approachSortedInfoMap": approachSortedInfoMap,

@@ -66,7 +66,7 @@ Recalculate everything and create the plots:
 cd /Users/karolinen/Documents/MATLAB/WPgen-extended
 source .venv-analysis/bin/activate
 
-python -m analysisPython.runAnalysis remus100 --recalculate --make-plots
+python -m analysisPython.runAnalysis remus100 --overwrite --make-plots
 ```
 
 To reuse existing processed results and only run what is missing:
@@ -74,6 +74,13 @@ To reuse existing processed results and only run what is missing:
 ```bash
 python -m analysisPython.runAnalysis remus100 --make-plots
 ```
+
+The analysis saves processed data after each experiment, aggregate data after
+each approach, and combined data for the complete vessel analysis. Its log
+reports the completed approach and experiment number. If a run stops, restart
+without `--overwrite` to continue from the saved results. Use `--overwrite`
+only when every saved level should be replaced. `--recalculate` remains an
+alias for `--overwrite`.
 
 ### 4. Validate the results
 
@@ -102,6 +109,8 @@ analysisPythonResults/remus100/
 The important locations are:
 
 ```text
+analysisPythonResults/remus100/preprocessed/        normalized data per experiment
+analysisPythonResults/remus100/approaches/          one folder per approach
 analysisPythonResults/remus100/results/             calculated metric data
 analysisPythonResults/remus100/plots/HV/            hypervolume plots and tables
 analysisPythonResults/remus100/plots/Time/          timing plots and tables

@@ -4,7 +4,11 @@ from .dataProcessing.TypesOfPaths.calculatePathClassification import (
     calculatePathClassification,
 )
 from .loadExperimentsStatus import loadExperimentsStatus
-from .resultFiles.saveAnalysisResults import saveAnalysisResults
+from .resultFiles.loadAnalysisResults import loadAnalysisResults
+from .resultFiles.saveAnalysisResults import (
+    saveAnalysisResults,
+    saveApproachResults,
+)
 
 
 def calculatePathForEachApproach(
@@ -15,9 +19,6 @@ def calculatePathForEachApproach(
 ):
     filename = Path(analysisPath) / vesselName / "results" / "classification.pkl"
 
-    if reuseSavedResults and filename.is_file():
-        return
-
     experimentInfoMap = loadExperimentsStatus(vesselName)
     experimentInfoMap = {
         approach: numbers
@@ -25,11 +26,51 @@ def calculatePathForEachApproach(
         if numbers and not approach.endswith("_TimeCutoff")
     }
 
+    selectionTypeClassification = {}
+    distancesIntervall = None
+
+    if reuseSavedResults and filename.is_file():
+        saved = loadAnalysisResults(analysisPath, vesselName, "classification")
+        if saved.get("complete", True):
+            return
+        selectionTypeClassification = saved["selectionTypeClassification"]
+        distancesIntervall = saved["distancesIntervall"]
+
+    def saveCheckpoint(classification, distances, approach):
+        completed = sorted(classification[approach])
+        saveApproachResults(
+            analysisPath,
+            vesselName,
+            approach,
+            "classification",
+            {
+                "experiments": classification[approach],
+                "experimentNumbers": completed,
+                "complete": completed == sorted(experimentInfoMap[approach]),
+            },
+        )
+        saveAnalysisResults(
+            analysisPath,
+            vesselName,
+            "classification",
+            {
+                "selectionTypeClassification": classification,
+                "distancesIntervall": distances,
+                "experimentInfoMap": experimentInfoMap,
+                "complete": False,
+            },
+        )
+
     selectionTypeClassification, distancesIntervall = (
         calculatePathClassification(
             vesselName,
             experimentInfoMap,
             resultsPath,
+            analysisPath,
+            not reuseSavedResults,
+            selectionTypeClassification,
+            distancesIntervall,
+            saveCheckpoint,
         )
     )
 
@@ -37,6 +78,7 @@ def calculatePathForEachApproach(
         "selectionTypeClassification": selectionTypeClassification,
         "distancesIntervall": distancesIntervall,
         "experimentInfoMap": experimentInfoMap,
+        "complete": True,
     }
 
     saveAnalysisResults(analysisPath, vesselName, "classification", values)
