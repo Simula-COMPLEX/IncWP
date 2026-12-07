@@ -1,0 +1,9 @@
+[2026-12-07 19:20:48,199 UTC] runAnalysis started for nspauv
+[2026-12-07 19:20:48,199 UTC] Overwrite saved results: True
+[2026-12-07 19:20:48,200 UTC] Metrics: start
+[2026-12-07 19:54:34,317 UTC] Metrics: done
+[2026-12-07 19:54:37,300 UTC] Failed to extract font properties from /usr/share/fonts/truetype/noto/NotoColorEmoji.ttf: In FT2Font: Can not load face (unknown file format; error code 0x2)
+[2026-12-07 19:54:37,423 UTC] generated new fontManager
+[2026-12-07 19:54:38,020 UTC] Plots: start
+[2026-12-07 19:55:16,380 UTC] Plots: done
+[2026-12-07 19:55:16,380 UTC] runAnalysis completed for nspauv
