@@ -134,12 +134,17 @@ pipeline:
 - hypervolume and reference points;
 - Mann-Whitney tests and Vargha-Delaney A12;
 - unique waypoint statistics;
-- DBSCAN cluster statistics;
+- optional DBSCAN cluster statistics;
 - crowding distance.
 
-Unique-point, cluster and crowding metrics are saved in the calculated metric
-data. Their MATLAB plotting calls are currently disabled, so Python does not
-create additional plots for them.
+Unique-point and crowding metrics are saved in the calculated metric data.
+Cluster metrics are saved when DBSCAN is enabled. Their MATLAB plotting calls
+are currently disabled, so Python does not create additional plots for them.
+
+DBSCAN is included by default. It can require very large amounts of memory, so
+use `--skip-dbscan` to leave it for a later run. Use `--metrics-only` to restart
+from the saved combined data without repeating preprocessing. A later
+metrics-only run without `--skip-dbscan` adds DBSCAN to the saved metrics.
 
 ## Input files
 

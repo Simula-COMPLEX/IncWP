@@ -8,14 +8,39 @@ from ..resultFiles.loadAnalysisResults import loadAnalysisResults
 from ..resultFiles.saveAnalysisResults import saveAnalysisResults
 
 
-def calculateMetrics(vesselName, analysisPath, reuseSavedResults=True):
+def calculateMetrics(
+    vesselName,
+    analysisPath,
+    reuseSavedResults=True,
+    includeDbscan=True,
+):
     filename = Path(analysisPath) / vesselName / "results" / "finalResults.pkl"
     if reuseSavedResults and filename.is_file():
-        return loadAnalysisResults(
+        savedResults = loadAnalysisResults(
             analysisPath,
             vesselName,
             "finalResults",
         )
+        if not includeDbscan or savedResults.get("dbscanIncluded", False):
+            return savedResults
+
+        combined = loadAnalysisResults(
+            analysisPath,
+            vesselName,
+            "combinedResults",
+        )
+        savedResults["metrics"] = calculateUniqueClusters(
+            savedResults["metrics"],
+            combined["approachDataMap"],
+        )
+        savedResults["dbscanIncluded"] = True
+        saveAnalysisResults(
+            analysisPath,
+            vesselName,
+            "finalResults",
+            savedResults,
+        )
+        return savedResults
 
     combined = loadAnalysisResults(
         analysisPath,
@@ -45,7 +70,8 @@ def calculateMetrics(vesselName, analysisPath, reuseSavedResults=True):
         waypointRangesMap,
     )
     metrics = calculateUniquePoints(metrics, approachDataMap)
-    metrics = calculateUniqueClusters(metrics, approachDataMap)
+    if includeDbscan:
+        metrics = calculateUniqueClusters(metrics, approachDataMap)
     metrics = calculateCrowdingDistance(
         metrics,
         experimentInfoMap,
@@ -56,6 +82,7 @@ def calculateMetrics(vesselName, analysisPath, reuseSavedResults=True):
         "metrics": metrics,
         "metricsWithoutFullpath": {},
         "strangeExperiments": strangeExperiments,
+        "dbscanIncluded": includeDbscan,
     }
     saveAnalysisResults(analysisPath, vesselName, "finalResults", values)
     return values

@@ -17,6 +17,8 @@ def runAnalysis(
     timeLimitPolicy="averageIncremental",
     reuseSavedResults=True,
     makePlots=False,
+    includeDbscan=True,
+    metricsOnly=False,
 ):
     analysisPath = Path(analysisPath)
     logFolder = analysisPath / "logs"
@@ -31,46 +33,51 @@ def runAnalysis(
     logging.info("runAnalysis started for %s", vesselName)
     logging.info("Overwrite saved results: %s", not reuseSavedResults)
 
-    logging.info("Approach paths: start")
-    calculatePathForEachApproach(
-        vesselName,
-        resultsPath,
-        analysisPath,
-        reuseSavedResults,
-    )
-    logging.info("Approach paths: done")
-
-    logging.info("Time usage: start")
-    calculateTimeUsageForEachApproach(
-        vesselName,
-        resultsPath,
-        analysisPath,
-        reuseSavedResults,
-    )
-    logging.info("Time usage: done")
-
-    logging.info("Raw metrics: start")
-    extractRawMetrics(
-        vesselName,
-        resultsPath,
-        analysisPath,
-        reuseSavedResults,
-    )
-    logging.info("Raw metrics: done")
-
-    if timeLimitPolicy != "none":
-        logging.info("Time-limited FullWP: start")
-        addTimeLimitedFullWP(
+    if not metricsOnly:
+        logging.info("Approach paths: start")
+        calculatePathForEachApproach(
             vesselName,
             resultsPath,
             analysisPath,
-            timeLimitPolicy,
             reuseSavedResults,
         )
-        logging.info("Time-limited FullWP: done")
+        logging.info("Approach paths: done")
+
+        logging.info("Time usage: start")
+        calculateTimeUsageForEachApproach(
+            vesselName,
+            resultsPath,
+            analysisPath,
+            reuseSavedResults,
+        )
+        logging.info("Time usage: done")
+
+        logging.info("Raw metrics: start")
+        extractRawMetrics(
+            vesselName,
+            resultsPath,
+            analysisPath,
+            reuseSavedResults,
+        )
+        logging.info("Raw metrics: done")
+
+        if timeLimitPolicy != "none":
+            logging.info("Time-limited FullWP: start")
+            addTimeLimitedFullWP(
+                vesselName,
+                resultsPath,
+                analysisPath,
+                timeLimitPolicy,
+                reuseSavedResults,
+            )
+            logging.info("Time-limited FullWP: done")
 
     combinedFile = analysisPath / vesselName / "results" / "combinedResults.pkl"
-    if not reuseSavedResults or not combinedFile.is_file():
+    if metricsOnly and not combinedFile.is_file():
+        raise FileNotFoundError(
+            f"Metrics-only analysis needs existing combined results: {combinedFile}"
+        )
+    if not metricsOnly and (not reuseSavedResults or not combinedFile.is_file()):
         combineAnalysisResults(
             vesselName,
             analysisPath,
@@ -82,6 +89,7 @@ def runAnalysis(
         vesselName,
         analysisPath,
         reuseSavedResults,
+        includeDbscan,
     )
     logging.info("Metrics: done")
 
@@ -136,6 +144,13 @@ def main():
         help="alias for --overwrite",
     )
     parser.add_argument("--make-plots", action="store_true")
+    parser.add_argument("--metrics-only", action="store_true")
+    parser.set_defaults(include_dbscan=True)
+    parser.add_argument(
+        "--skip-dbscan",
+        dest="include_dbscan",
+        action="store_false",
+    )
     arguments = parser.parse_args()
 
     runAnalysis(
@@ -145,6 +160,8 @@ def main():
         arguments.time_limit_policy,
         arguments.reuse_saved_results,
         arguments.make_plots,
+        arguments.include_dbscan,
+        arguments.metrics_only,
     )
 
 
