@@ -80,6 +80,15 @@ def extractRawMetrics(
                     "constraints": waypoint["constraints"],
                     "timestamp": timestamps,
                 }
+                if "endTime" in waypoint:
+                    waypointExperiments[experimentNumber]["endTime"] = waypoint["endTime"]
+                    if (
+                        waypointNumber == max(experiment["waypoints"])
+                        and "fullSearchTime" in experiment
+                    ):
+                        waypointExperiments[experimentNumber]["fullSearchTime"] = experiment[
+                            "fullSearchTime"
+                        ]
 
         approachSortedInfoMap[approach] = waypoints
         saveApproachResults(

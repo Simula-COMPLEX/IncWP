@@ -190,9 +190,12 @@ def loadIncremental(folder, referenceWaypoints, approach):
         rawObjectives = np.concatenate(rawObjectives, axis=0)
         missing = np.concatenate(missingFlags)
         resultFile = folder / f"WptIdx-resultsWpt-{waypoint}.mat"
+        branchStarts = None
         if kmeans:
-            prepared = readMat(resultFile, "mappingOfIndexes")
+            prepared = readMat(resultFile, "mappingOfIndexes", "timestamp")
             mapping = matrix(prepared["mappingOfIndexes"])
+            newParents = np.flatnonzero(np.diff(mapping[:, 2])) + 1
+            branchStarts = set(mapping[newParents, 1].astype(int))
             histories = kmeansHistories(
                 rawObjectives,
                 mapping,
@@ -219,7 +222,7 @@ def loadIncremental(folder, referenceWaypoints, approach):
             "decisions": decisions,
             "objectives": objectives,
             "constraints": missing.astype(float).reshape(-1, 1),
-            "timestamps": waypointTimestamps(populationFiles),
+            "timestamps": waypointTimestamps(populationFiles, branchStarts),
             "classes": classes,
             "numberOfPeaks": peaks,
             "distances": np.linalg.norm(
@@ -228,6 +231,9 @@ def loadIncremental(folder, referenceWaypoints, approach):
             ),
             "referenceWaypoint": referenceWaypoints[waypoint - 2],
         }
+        if kmeans:
+            times = waypoints[waypoint]["timestamps"]
+            waypoints[waypoint]["endTime"] = float(prepared.get("timestamp", times[-1, 0]))
 
     return waypoints
 
@@ -307,7 +313,7 @@ def incrementalObjectives(current, previous, waypoint):
     return objectives
 
 
-def waypointTimestamps(populationFiles):
+def waypointTimestamps(populationFiles, branchStarts=None):
     timestamps = []
     offset = 0.0
     previousRawEnd = 0.0
@@ -324,9 +330,13 @@ def waypointTimestamps(populationFiles):
         ).reshape(-1, order="F")
         current = raw[-count:]
 
-        newSearch = index > 0 and (
-            len(raw) < previousLength or current[0] < previousRawEnd
-        )
+        if branchStarts is None:
+            newSearch = index > 0 and (
+                len(raw) < previousLength or current[0] < previousRawEnd
+            )
+        else:
+            generation = int(populationFile.stem.rsplit("-g", 1)[-1])
+            newSearch = generation in branchStarts
         if newSearch:
             offset = timestamps[-1]
 

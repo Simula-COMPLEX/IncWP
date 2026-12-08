@@ -11,7 +11,7 @@ def addTimeLimitedFullWP(
     vesselName,
     resultsPath,
     analysisPath,
-    policy="slowestIncremental",
+    policy="averageIncremental",
     reuseSavedResults=True,
 ):
     if policy not in {
@@ -28,7 +28,8 @@ def addTimeLimitedFullWP(
             vesselName,
             "timeLimited",
         )
-        return saved["timeLimitReport"]
+        if saved.get("timeLimitPolicy") == policy:
+            return saved["timeLimitReport"]
 
     combined = loadAnalysisResults(analysisPath, vesselName, "candidates")
     classified = loadAnalysisResults(analysisPath, vesselName, "classification")
@@ -53,6 +54,7 @@ def addTimeLimitedFullWP(
         "selectionTypeClassification": {},
         "selectionTypeTimeStamps": {},
         "timeLimitReport": [],
+        "timeLimitPolicy": policy,
     }
 
     if not fullNames or not incrementalNames:
@@ -203,12 +205,15 @@ def incrementalRuntime(
         overwrite,
     )
 
-    if "fullSearchTime" in experiment:
-        return experiment["fullSearchTime"]
+    fullTime = experiment.get("fullSearchTime", np.nan)
+    if np.isfinite(fullTime) and fullTime >= 0:
+        return fullTime
 
     seconds = 0.0
-    for values in timestamps[approach][number].values():
-        values = np.asarray(values).reshape(-1)
-        seconds += float(values[-1])
+    for waypoint, values in timestamps[approach][number].items():
+        elapsed = experiment["waypoints"][waypoint].get("endTime")
+        if elapsed is None:
+            elapsed = float(np.asarray(values).reshape(-1)[-1])
+        seconds += elapsed
 
     return seconds

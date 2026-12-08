@@ -133,6 +133,11 @@ def calculateClassificationAndTime(
                 "AverageTime": np.mean(endTimes),
                 "exNums": np.asarray(experimentNumbers),
             }
+            if any("fullSearchTime" in run for run in runs.values()):
+                timeInfo["fullSearchTimes"] = np.asarray([
+                    runs[number].get("fullSearchTime", np.nan)
+                    for number in experimentNumbers
+                ])
             waypointMetrics[approach] = {
                 "classificationCounts": counts,
                 "wayPointTimeInfo": timeInfo,

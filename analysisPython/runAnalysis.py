@@ -33,6 +33,7 @@ def runAnalysis(
     logging.info("runAnalysis started for %s", vesselName)
     logging.info("Overwrite saved results: %s", not reuseSavedResults)
 
+    cutoffUpdated = False
     if not metricsOnly:
         logging.info("Approach paths: start")
         calculatePathForEachApproach(
@@ -63,6 +64,8 @@ def runAnalysis(
 
         if timeLimitPolicy != "none":
             logging.info("Time-limited FullWP: start")
+            cutoffFile = analysisPath / vesselName / "results" / "timeLimited.pkl"
+            previousStamp = cutoffFile.stat().st_mtime_ns if cutoffFile.is_file() else None
             addTimeLimitedFullWP(
                 vesselName,
                 resultsPath,
@@ -70,6 +73,7 @@ def runAnalysis(
                 timeLimitPolicy,
                 reuseSavedResults,
             )
+            cutoffUpdated = cutoffFile.stat().st_mtime_ns != previousStamp
             logging.info("Time-limited FullWP: done")
 
     combinedFile = analysisPath / vesselName / "results" / "combinedResults.pkl"
@@ -77,7 +81,10 @@ def runAnalysis(
         raise FileNotFoundError(
             f"Metrics-only analysis needs existing combined results: {combinedFile}"
         )
-    if not metricsOnly and (not reuseSavedResults or not combinedFile.is_file()):
+    rebuildCombined = not metricsOnly and (
+        cutoffUpdated or not reuseSavedResults or not combinedFile.is_file()
+    )
+    if rebuildCombined:
         combineAnalysisResults(
             vesselName,
             analysisPath,
@@ -88,7 +95,7 @@ def runAnalysis(
     calculateMetrics(
         vesselName,
         analysisPath,
-        reuseSavedResults,
+        reuseSavedResults and not rebuildCombined,
         includeDbscan,
     )
     logging.info("Metrics: done")

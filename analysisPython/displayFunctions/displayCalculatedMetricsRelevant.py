@@ -281,6 +281,7 @@ def plotTime(folder, metrics, waypoints, approaches):
                 totals[approach] = values.copy()
             else:
                 totals[approach] = addRuns(totals[approach], values)
+            totals[approach] = recordedTotalTime(metrics[waypoint][approach], totals[approach])
 
         axis.set_title(f"Waypoint {waypoint}", fontsize=16, weight="bold")
         axis.set_xticks([])
@@ -531,6 +532,7 @@ def writeTimeTables(folder, vesselName, metrics, waypoints, approaches):
                 totals[approach] = values / 60.0
             else:
                 totals[approach] = addRuns(totals[approach], values / 60.0)
+            totals[approach] = recordedTotalTime(metrics[waypoint][approach], totals[approach])
 
     lines.extend([r"\bottomrule", r"\end{tabular}"])
     (folder / "timeUsage_results_table.tex").write_text(
@@ -792,6 +794,13 @@ def saveFigure(figure, filename):
 def finite(values):
     values = np.asarray(values, dtype=float).reshape(-1)
     return values[np.isfinite(values)]
+
+
+def recordedTotalTime(approachMetrics, accumulatedMinutes):
+    recorded = approachMetrics["wayPointTimeInfo"].get("fullSearchTimes")
+    if recorded is None:
+        return accumulatedMinutes
+    return np.where(np.isfinite(recorded), recorded / 60.0, accumulatedMinutes)
 
 
 def endTimes(approachMetrics):
